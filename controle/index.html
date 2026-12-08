@@ -801,21 +801,21 @@ function calc(){
  for(const k of S.ctr.values()){const c=S.cli.get(k.cli);if(!c||!Array.isArray(k.parcelas))continue;
   let rec=0,pago=0;
   for(const p of k.parcelas){if(!okData(p.venc))continue;const saldo=r2((+p.valor||0)-(+p.pago||0));rec+=+p.valor||0;pago+=+p.pago||0;P.push({k,c,p,key:k.id+':'+p.n,saldo,aberta:saldo>.004,dias:diff(H,p.venc),fora:!!k.fora})}
-  rec=r2(rec);const saldo=r2(rec-pago);const emp=k.emp!=null&&+k.emp>0?+k.emp:rec/(1+(+cfg.taxa||0)/100);
-  K.push({k,c,rec,pago:r2(pago),saldo,emp,empOut:rec>0?emp*Math.max(0,saldo)/rec:0,aberto:saldo>.004,fora:!!k.fora})}
+  rec=r2(rec);const saldo=r2(rec-pago);const rec0=r2(rec-k.parcelas.reduce((s,p)=>s+(+p.jrenov||0),0)),pnj=r2(pago-(k.pags||[]).reduce((s,g)=>s+(g.juros?+g.valor||0:0),0));const emp=k.emp!=null&&+k.emp>0?+k.emp:rec0/(1+(+cfg.taxa||0)/100);
+  K.push({k,c,rec,rec0,pago:r2(pago),saldo,emp,empOut:rec0>0?emp*Math.max(0,Math.min(saldo,rec0-pnj))/rec0:0,aberto:saldo>.004,fora:!!k.fora})}
  C.P=P;C.K=K;C.Pab=P.filter(x=>x.aberta);
  const Pin=C.Pab.filter(x=>!x.fora),Kin=K.filter(x=>!x.fora);
  C.carteira=r2(Pin.reduce((s,x)=>s+x.saldo,0));
  C.capital=r2(Kin.reduce((s,x)=>s+x.empOut,0));
  C.lucroPrev=r2(C.carteira-C.capital);
- const Kab=Kin.filter(x=>x.aberto);const empT=Kab.reduce((s,x)=>s+x.emp,0);C.taxaMedia=empT?Kab.reduce((s,x)=>s+(x.rec-x.emp),0)/empT:0;
+ const Kab=Kin.filter(x=>x.aberto);const empT=Kab.reduce((s,x)=>s+x.emp,0);C.taxaMedia=empT?Kab.reduce((s,x)=>s+(x.rec0-x.emp),0)/empT:0;
  C.atraso=r2(Pin.filter(x=>x.dias>0).reduce((s,x)=>s+x.saldo,0));C.nAtraso=new Set(C.Pab.filter(x=>x.dias>0).map(x=>x.c.id)).size;
  C.maxAtraso=Math.max(0,...C.Pab.map(x=>x.dias));
  C.prox7=r2(Pin.filter(x=>x.dias<=0&&x.dias>=-7).reduce((s,x)=>s+x.saldo,0));
  C.prox30=r2(Pin.filter(x=>x.dias<=0&&x.dias>=-30).reduce((s,x)=>s+x.saldo,0));
  const ate=Pin.filter(x=>x.dias<=0),sa=ate.reduce((s,x)=>s+x.saldo,0);C.prazo=sa?Math.round(ate.reduce((s,x)=>s+x.saldo*-x.dias,0)/sa):0;
  const mes=H.slice(0,7);let rm=0,lm=0,lt=0;
- for(const x of K){if(x.fora)continue;const fr=x.rec>0?Math.max(0,1-x.emp/x.rec):0;for(const g of x.k.pags||[]){const v=+g.valor||0;lt+=v*fr;if(String(g.data).slice(0,7)===mes){rm+=v;lm+=v*fr}}}
+ for(const x of K){if(x.fora)continue;const fr=x.rec0>0?Math.max(0,1-x.emp/x.rec0):0;for(const g of x.k.pags||[]){const v=+g.valor||0,f=g.juros?1:fr;lt+=v*f;if(String(g.data).slice(0,7)===mes){rm+=v;lm+=v*f}}}
  C.recMes=r2(rm);C.lucroMes=r2(lm);C.lucroReal=r2(lt);
  C.fundo=+cfg.capital||0;C.livre=C.fundo?r2(C.fundo-C.capital):null;
  C.aging=AGING.map(([n,a,b,pr,cor])=>{const v=r2(Pin.filter(x=>x.dias>=a&&x.dias<=b).reduce((s,x)=>s+x.saldo,0));return{n,v,pr,cor,prov:r2(v*pr)}});
@@ -836,6 +836,7 @@ function calc(){
   if(mg){det.push([`${plural(mg,'parcela paga','parcelas pagas')} com mais de 30 dias de atraso`,-150*mg]);s-=150*mg}
   const atrAb=Math.max(0,...ab.map(x=>x.dias));if(atrAb>0){const v=Math.min(300,atrAb*8);det.push([`Em atraso agora: ${plural(atrAb,'dia')}`,-v]);s-=v}
   const adi=Pc.reduce((t,x)=>t+(+x.p.adiada||0),0);if(adi){det.push([`${plural(adi,'vencimento adiado','vencimentos adiados')}`,-25*adi]);s-=25*adi}
+  const ren=Pc.reduce((t,x)=>t+(x.k.pags||[]).filter(g=>g.juros&&g.n===x.p.n).length,0);if(ren){det.push([`Pagou s\u00f3 os juros ${plural(ren,'vez','vezes')}`,-25*ren]);s-=25*ren}
   const bq=brk.get(c.id)||0;if(bq){det.push([`${plural(bq,'promessa n\u00e3o cumprida','promessas n\u00e3o cumpridas')}`,-60*bq]);s-=60*bq}
   const nAtr=leve+med+grave+mg+ab.filter(x=>x.dias>0).length,reinc=nAtr>=Math.max(1,+cfg.reincidencia||3);
   if(reinc){det.push([`\u2691 Reincidente: ${plural(nAtr,'atraso')} no hist\u00f3rico`,-100]);s-=100}
@@ -917,7 +918,7 @@ function render(){
  CUR=calc();const C=CUR;FILA=new Map((C.plano[0]?C.plano[0].its:[]).map(x=>[x.c.id,x]));C.extra=atrasadosIds().filter(id=>!FILA.has(id)).map(itemCobranca).filter(Boolean);for(const it of C.extra)FILA.set(it.c.id,it);
  $('pDia').textContent=DSF[dow(C.H)]+', '+dm(C.H);
  const pb=$('pBanco');pb.className='pill '+(Store.modo==='db'||Store.modo==='sb'?'live':Store.modo==='local'?'off':'');pb.innerHTML='<i></i>'+(Store.modo==='sb'?(S.ro?'banco \u00b7 s\u00f3 leitura':pendSb?'salvando\u2026':'banco conectado'):Store.modo==='db'?(S.ro?'banco \u00b7 s\u00f3 leitura':'banco conectado'):Store.modo==='local'?'s\u00f3 neste navegador':'conectando\u2026');
- $('sub').textContent='Controle de empr\u00e9stimos'+(C.cfg.fonte?' \u00b7 fonte '+C.cfg.fonte:'');
+ $('sub').textContent='Controle de empr\u00e9stimos';
  const nf=document.querySelector('.nav a[data-v=hoje]');nf.querySelector('b')?.remove();const nq=C.plano[0]?C.plano[0].its.length:0;if(nq)nf.insertAdjacentHTML('beforeend','<b>'+nq+'</b>');const np=document.querySelector('.nav a[data-v=pedidos]');np.querySelector('b')?.remove();const nn=[...S.ped.values()].filter(x=>x.status==='novo').length;if(nn)np.insertAdjacentHTML('beforeend','<b>'+nn+'</b>');const na=document.querySelector('.nav a[data-v=acessos]');na.querySelector('b')?.remove();const nA=ACS.pedidos.filter(x=>x.status==='pendente').length;if(nA)na.insertAdjacentHTML('beforeend','<b>'+nA+'</b>');avisoAba();
  if(S.view==='hoje')vHoje(C);else if(S.view==='painel')vPainel(C);else if(S.view==='agenda')vAgenda(C);else if(S.view==='clientes')vClientes(C);else if(S.view==='pedidos')vPedidos(C);else if(S.view==='acessos')vAcessos(C);else if(S.view==='ajustes'&&!$('v-ajustes').dataset.ok)vAjustes(C);
  alarme(C);pendencias(C);
@@ -1145,12 +1146,13 @@ function mPagar(cliId,keys){
   <div class="g2"><label class="lab">Valor recebido (R$)<input id="pgV" inputmode="decimal"></label><label class="lab">Data<input id="pgD" type="date" value="${C.H}"></label></div>
   <label class="lab">Observa\u00e7\u00e3o<input id="pgO" placeholder="opcional (ex.: PIX Mercado Pago)"></label>
   <p class="xs mu" id="pgI" style="margin:0"></p>
-  <div class="acts-m"><button class="btn" type="button" data-a="fechar">Cancelar</button><button class="pill pri" type="button" id="pgOk">Confirmar pagamento</button></div>`);
+  <div class="acts-m"><button class="btn" type="button" id="pgMin" title="O cliente pagou s\u00f3 os juros: o resto passa para o pr\u00f3ximo vencimento">Pagou s\u00f3 os juros</button><span class="sp"></span><button class="btn" type="button" data-a="fechar">Cancelar</button><button class="pill pri" type="button" id="pgOk">Confirmar pagamento</button></div>`);
  const soma=()=>{const ks=[...document.querySelectorAll('input[name=pk]:checked')].map(i=>i.value);return r2(ab.filter(x=>ks.includes(x.key)).reduce((s,x)=>s+x.saldo,0))};
  const tot=r2(ab.reduce((s,x)=>s+x.saldo,0));
  const info=()=>{const v=parseBRL($('pgV').value),s=soma();$('pgI').textContent=v>tot+.004?'Valor maior que tudo que est\u00e1 em aberto ('+brl(tot)+').':v<s-.004&&v>0?'Pagamento parcial: fica em aberto '+brl(s-v)+'.':v>s+.004?'O que passar das parcelas marcadas abate as pr\u00f3ximas.':''};
  $('pgV').value=numBR(soma());info();
  $('dlgBox').querySelectorAll('input[name=pk]').forEach(i=>i.onchange=()=>{$('pgV').value=numBR(soma());info()});$('pgV').oninput=info;
+ $('pgMin').onclick=()=>{const k1=[...document.querySelectorAll('input[name=pk]:checked')].map(i=>i.value)[0];const x=ab.find(y=>y.key===k1)||ab[0];mMinimo(x.k.id,x.p.n)};
  $('pgOk').onclick=()=>{const v=r2(parseBRL($('pgV').value)),data=$('pgD').value||C.H,obs=$('pgO').value.trim();
   if(!(v>0))return toast('Informe o valor recebido.');if(v>tot+.004)return toast('Valor maior que o saldo em aberto.');if(!okData(data))return toast('Data inv\u00e1lida.');
   const ks=[...document.querySelectorAll('input[name=pk]:checked')].map(i=>i.value);
@@ -1181,6 +1183,36 @@ function mProm(cliId,keys){
   put('eventos',{id:uid('e'),tipo:'prom',cli:cliId,itens:ab.map(x=>({k:x.k.id,n:x.p.n})),prom:d,data:H,hora:agoraHM(),txt:$('prO').value.trim()});
   fim('Promessa para '+dm(d)+' registrada.');fechar();if(!$('rod').hidden)rodMarca('Promessa registrada')}}
 const prox=(H,dia)=>{let d=H.slice(0,8)+p2(dia);if(d<=H)d=addM(d,1);return d};
+
+/* ---- pagamento minimo: o cliente paga so os juros e o resto passa para o proximo vencimento ---- */
+const nRenov=(k,n)=>(k.pags||[]).filter(g=>g.juros&&g.n===n).length;
+function taxaBase(k,c){const emp=+k.emp||0,rec0=(k.parcelas||[]).reduce((s,p)=>s+(+p.valor||0)-(+p.jrenov||0),0),t=emp>0?rec0/emp-1:NaN;return isFinite(t)&&t>.0001?t:(+taxaPara(c)||0)/100}
+function mMinimo(kid,n){
+ const k0=S.ctr.get(kid);if(!k0)return;const p0=k0.parcelas.find(q=>q.n===n),c=S.cli.get(k0.cli);if(!p0||!c)return;
+ const H=CUR.H,S0=r2((+p0.valor||0)-(+p0.pago||0));if(S0<=.004)return toast('Esta parcela j\u00e1 est\u00e1 paga.');
+ const t=taxaBase(k0,c),J=r2(S0*t/(1+t)),nr=nRenov(k0,n);let D=addM(p0.venc,1);while(D<=H)D=addM(D,1);
+ modal(`<div class="mh"><div><h3>Pagou s\u00f3 os juros</h3><p class="mu sm" style="margin:4px 0 0">${esc(c.nome)} \u00b7 parcela ${n}${k0.parcelas.length>1?' de '+k0.parcelas.length:''} \u00b7 vence ${dm(p0.venc)} \u00b7 em aberto ${brl(S0)}${nr?' \u00b7 j\u00e1 renovada '+plural(nr,'vez','vezes'):''}</p></div><button class="btn ic x" type="button" data-a="fechar" aria-label="Fechar">\u2715</button></div>
+  <div class="g2"><label class="lab">Juros pagos agora (R$)<input id="mnV" inputmode="decimal" value="${numBR(J)}"></label><label class="lab">Data do pagamento<input id="mnD" type="date" value="${H}"></label></div>
+  <div class="g2"><label class="lab">Pr\u00f3ximo vencimento<input id="mnP" type="date" value="${D}"></label><label class="lab">Juros do pr\u00f3ximo per\u00edodo (R$)<input id="mnJ" inputmode="decimal"></label></div>
+  <label class="lab">Observa\u00e7\u00e3o<input id="mnO" placeholder="opcional (ex.: PIX Mercado Pago)"></label>
+  <div class="pv" id="mnR"></div>
+  <p class="xs mu" style="margin:0">Juros de ${esc(String(r2(t*100)).replace('.',','))}% sobre o que o cliente ainda deve, como no contrato. Cada vez que ele paga s\u00f3 os juros, o score cai 25 pontos (o mesmo peso de um vencimento adiado).</p>
+  <div class="acts-m"><button class="btn" type="button" data-a="fechar">Cancelar</button><button class="pill pri" type="button" id="mnOk">Registrar pagamento m\u00ednimo</button></div>`);
+ let jMan=false;
+ const upd=()=>{const v=parseBRL($('mnV').value),r=r2(S0-(v||0));if(!jMan)$('mnJ').value=numBR(r2(Math.max(0,r)*t));const jn=parseBRL($('mnJ').value)||0,d=$('mnP').value;
+  $('mnR').textContent=!(v>0)?'Informe quanto o cliente pagou.':v>=S0-.004?'Esse valor quita a parcela. Use "Recebi" para registrar o pagamento completo.':`${c.nome} paga ${brl(v)} agora. Fica ${brl(r2(r+jn))} para ${okData(d)?dm(d):'?'} (${brl(r)} que continua devendo + ${brl(jn)} de juros).`};
+ $('mnV').oninput=upd;$('mnJ').oninput=()=>{jMan=true;upd()};$('mnP').onchange=upd;upd();
+ $('mnOk').onclick=()=>{const v=r2(parseBRL($('mnV').value)),jn=r2(parseBRL($('mnJ').value)),d=$('mnP').value,data=$('mnD').value||H,obs=$('mnO').value.trim();
+  if(!(v>0))return toast('Informe os juros pagos.');if(v>=S0-.004)return toast('Esse valor quita a parcela. Use "Recebi".');
+  if(!(jn>=0))return toast('Informe os juros do pr\u00f3ximo per\u00edodo.');if(!okData(data))return toast('Data do pagamento inv\u00e1lida.');
+  if(!okData(d)||d<=data)return toast('O pr\u00f3ximo vencimento precisa ser depois do pagamento.');
+  if(!inicio())return;const k=clone(k0),p=k.parcelas.find(q=>q.n===n),r=r2(S0-v),novo=r2(r+jn);
+  p.pago=r2((+p.pago||0)+v);p.valor=r2((+p.valor||0)+jn);p.jrenov=r2((+p.jrenov||0)+jn);p.venc=d;p.vencOrig=d;p.prom=null;
+  (k.pags=k.pags||[]).push({id:uid('g'),data,valor:v,n,obs:obs||'s\u00f3 os juros',juros:true});k.status='aberto';put('contratos',k);
+  put('eventos',{id:uid('e'),tipo:'pag',cli:k.cli,itens:[{k:k.id,n}],data,hora:agoraHM(),valor:v,txt:`S\u00f3 os juros. Fica ${brl(novo)} para ${dm(d)}${obs?' \u00b7 '+obs:''}`});
+  fim('Pagamento m\u00ednimo de '+brl(v)+' registrado.');
+  const msg=`Oi, ${chamar(c)}! Recebi ${brl(v)} dos juros. O restante fica para ${dm(d)}: ${brl(novo)}. Obrigado!`;
+  if(document.getElementById('rod').hidden){modal(`<div class="mh"><h3>\u2713 Pagamento m\u00ednimo registrado</h3></div><p class="mu sm" style="margin:0">${esc(c.nome)} pagou ${brl(v)} de juros. Fica ${brl(novo)} para ${dm(d)}.</p><div class="pv">${esc(msg)}</div><div class="acts-m"><button class="btn" type="button" data-a="fechar">Fechar</button><a class="btn wa" href="${esc(waLink(c,msg))}" target="_blank" rel="noopener" data-a="fechar">Mandar no WhatsApp</a></div>`)}else{fechar();rodMarca('Pagamento m\u00ednimo registrado')}}}
 
 /* ---- adiar vencimento ---- */
 function mAdiar(kid,n){
@@ -1218,8 +1250,8 @@ function mCli(id){
   <h3 style="font-size:15px">Hist\u00f3rico</h3>
   <div class="tl">${evs.map(e=>`<div class="evl"><span class="num" style="width:44px">${esc(dm(e.data))}</span><span>${esc({msg:'Mensagem',lig:'Liga\u00e7\u00e3o',pag:'Pagamento '+brl(e.valor),prom:'Prometeu para '+dm(e.prom),adiou:'Adiou para '+dm(e.para)+(e.valor?' (+'+brl(e.valor)+')':''),emp:'Empr\u00e9stimo '+brl(e.valor),nota:'Nota'}[e.tipo]||e.tipo)}${e.etapa&&ETAPAS[e.etapa]?' \u00b7 <span class="mu">'+esc(ETAPAS[e.etapa][0].toLowerCase())+'</span>':''}${e.txt&&e.tipo!=='msg'?' \u00b7 <span class="mu">'+esc(e.txt)+'</span>':''}</span></div>`).join('')||'<p class="mu sm">Nada registrado ainda.</p>'}</div>
   ${c.obs?`<p class="mu sm" style="margin:0">Obs.: ${esc(c.obs)}</p>`:''}`,'wide')}
-function ctrHtml(x){const k=x.k;return`<div class="ct" data-k="${esc(k.id)}" data-cli="${esc(x.c.id)}"><div class="ct-h"><b>${brl(x.rec)}</b><span class="chip ${x.aberto?'li':'ok'}">${x.aberto?'aberto \u00b7 saldo '+brl(x.saldo):'quitado'}</span>${k.fora?'<span class="chip wa">fora do total</span>':''}<span class="mu xs">emprestado ${k.emp!=null?brl(k.emp):'?'}${k.empEst?' (estimado)':''}${k.fonte?' \u00b7 fonte '+esc(k.fonte):''}${k.data?' \u00b7 em '+dm(k.data):''}</span><span class="sp"></span><button class="btn" type="button" data-a="ctr" data-id="${esc(k.id)}">Editar</button></div>
- <div style="overflow-x:auto"><table class="tb ptb"><thead><tr><th>#</th><th>Vencimento</th><th class="n">Valor</th><th class="n">Pago</th><th>Situa\u00e7\u00e3o</th><th></th></tr></thead><tbody>${k.parcelas.map(p=>{const pp={k,c:x.c,p,saldo:r2((+p.valor||0)-(+p.pago||0))};pp.aberta=pp.saldo>.004;const[t,cl]=situacao(pp);return`<tr data-k="${esc(k.id)}" data-n="${p.n}" data-cli="${esc(x.c.id)}" style="cursor:default"><td>${p.n}</td><td>${dm(p.venc)}${p.vencOrig&&p.vencOrig!==p.venc?` <span class="mu xs">(era ${dm(p.vencOrig)})</span>`:''}</td><td class="n">${brl(p.valor)}</td><td class="n">${brl(p.pago||0)}</td><td><span class="chip ${cl}">${esc(t)}</span></td><td style="white-space:nowrap">${pp.aberta?'<button class="btn" type="button" data-a="pagarP">Recebi</button> <button class="btn" type="button" data-a="adiar">Adiar</button>':''}</td></tr>`}).join('')}</tbody></table></div>${k.obs?`<span class="mu xs">${esc(k.obs)}</span>`:''}</div>`}
+function ctrHtml(x){const k=x.k;return`<div class="ct" data-k="${esc(k.id)}" data-cli="${esc(x.c.id)}"><div class="ct-h"><b>${brl(x.rec)}</b><span class="chip ${x.aberto?'li':'ok'}">${x.aberto?'aberto \u00b7 saldo '+brl(x.saldo):'quitado'}</span>${k.fora?'<span class="chip wa">fora do total</span>':''}<span class="mu xs">emprestado ${k.emp!=null?brl(k.emp):'?'}${k.empEst?' (estimado)':''}${k.fonte?' \u00b7 fonte '+esc(k.fonte):''}${k.data?' \u00b7 em '+dm(k.data):''}${(j=>j>.004?' \u00b7 juros de renova\u00e7\u00e3o '+brl(j):'')(k.parcelas.reduce((s,p)=>s+(+p.jrenov||0),0))}</span><span class="sp"></span><button class="btn" type="button" data-a="ctr" data-id="${esc(k.id)}">Editar</button><button class="btn perigo" type="button" data-a="ctrDel" data-id="${esc(k.id)}">Excluir</button></div>
+ <div style="overflow-x:auto"><table class="tb ptb"><thead><tr><th>#</th><th>Vencimento</th><th class="n">Valor</th><th class="n">Pago</th><th>Situa\u00e7\u00e3o</th><th></th></tr></thead><tbody>${k.parcelas.map(p=>{const pp={k,c:x.c,p,saldo:r2((+p.valor||0)-(+p.pago||0))};pp.aberta=pp.saldo>.004;const[t,cl]=situacao(pp);return`<tr data-k="${esc(k.id)}" data-n="${p.n}" data-cli="${esc(x.c.id)}" style="cursor:default"><td>${p.n}</td><td>${dm(p.venc)}${p.vencOrig&&p.vencOrig!==p.venc?` <span class="mu xs">(era ${dm(p.vencOrig)})</span>`:''}${(nr=>nr?` <span class="mu xs">(renovada${nr>1?' '+nr+'x':''})</span>`:'')(nRenov(k,p.n))}</td><td class="n">${brl(p.valor)}</td><td class="n">${brl(p.pago||0)}</td><td><span class="chip ${cl}">${esc(t)}</span></td><td style="white-space:nowrap">${pp.aberta?'<button class="btn" type="button" data-a="pagarP">Recebi</button> <button class="btn" type="button" data-a="adiar">Adiar</button> <button class="btn" type="button" data-a="minimo" title="Pagou s\u00f3 os juros: o resto passa para o pr\u00f3ximo vencimento">S\u00f3 juros</button>':''}</td></tr>`}).join('')}</tbody></table></div>${k.obs?`<span class="mu xs">${esc(k.obs)}</span>`:''}</div>`}
 
 /* ---- editar cliente ---- */
 function mEditCli(id){
@@ -1257,7 +1289,7 @@ function mCtr(kid){
  $('ekOk').onclick=()=>{const n=clone(k);const e=$('ekE').value.trim();n.emp=e?r2(parseBRL(e)):null;if(n.emp!==k.emp)n.empEst=false;n.fonte=$('ekF').value.trim();n.data=$('ekD').value||null;n.fora=$('ekFo').checked;n.obs=$('ekO').value.trim();
   let bad=false;$('dlgBox').querySelectorAll('input[data-j]').forEach(i=>{const p=n.parcelas[+i.dataset.j];if(i.dataset.f==='venc'){if(!okData(i.value))bad=true;else if(i.value!==p.venc){p.vencOrig=p.vencOrig||p.venc;p.venc=i.value}}else{const v=r2(parseBRL(i.value));if(v<(+p.pago||0)-.004)bad=true;p.valor=v}});
   if(bad)return toast('Confira datas e valores (o valor n\u00e3o pode ser menor que o j\u00e1 pago).');n.status=n.parcelas.every(p=>(+p.valor||0)-(+p.pago||0)<=.004)?'quitado':'aberto';if(!inicio())return;put('contratos',n);fim('Contrato salvo.');mCli(k.cli)};
- $('ekDel').onclick=()=>confirma('Excluir este contrato de '+brl(k.parcelas.reduce((s,p)=>s+(+p.valor||0),0))+'?','Excluir',()=>{if(!inicio())return;del('contratos',kid);fim('Contrato exclu\u00eddo.')},true)}
+ $('ekDel').onclick=()=>confirma('Excluir este contrato de '+brl(k.parcelas.reduce((s,p)=>s+(+p.valor||0),0))+'?','Excluir',()=>{if(!inicio())return;apagaContrato(kid);fim('Contrato exclu\u00eddo.')},true)}
 
 /* ---- novo empr\u00e9stimo com o analista ao lado ---- */
 let NV={};
@@ -1406,7 +1438,18 @@ function mPed(id){
   $('pdSer').onchange=upd;$('pdNeg').onchange=upd;
   $('pdOk').onclick=()=>{if(!inicio())return;const c=upsertCliente(d);fim('Cadastro de '+c.nome+' salvo.');mNovo(c.id,m.venc,{valor:m.sug,parcelas:m.n,taxa:m.taxa,pedido:id})};
   $('pdNo').onclick=()=>confirma('Recusar o pedido de '+(d.nome||'?')+'?','Recusar',()=>{if(!inicio())return;put('pedidos',{...clone(p),status:'recusado',recusadoEm:hojeStr()});fim('Pedido recusado.');const msg=msgPed('recusado',chamar({nome:d.nome}),{});modal(`<div class="mh"><h3>Pedido recusado</h3></div><p class="mu sm" style="margin:0">Quer avisar ${esc(d.nome)} com educa\u00e7\u00e3o?</p><div class="pv">${esc(msg)}</div><div class="acts-m"><button class="btn" type="button" data-a="fechar">Fechar</button><a class="btn wa" href="${esc(waLink({tel:d.zap},msg))}" target="_blank" rel="noopener" data-a="fechar">Mandar no WhatsApp</a></div>`)},true)}
- $('pdDel').onclick=()=>confirma('Excluir este pedido?','Excluir',()=>{if(!inicio())return;del('pedidos',id);fim('Pedido exclu\u00eddo.')},true)}
+ $('pdDel').onclick=()=>pedExcluir(id)}
+/* excluir contrato: leva junto o registro "emprestimo" que so fala dele */
+function apagaContrato(kid){for(const e of [...S.ev.values()]){const its=e.itens||[];if(e.tipo==='emp'&&its.length&&its.every(i=>i.k===kid))del('eventos',e.id)}del('contratos',kid)}
+/* excluir pedido: se ele ja virou emprestimo, pergunta se apaga o emprestimo tambem */
+function pedExcluir(id){
+ const p=S.ped.get(id);if(!p)return;const k=p.ctr?S.ctr.get(p.ctr):null;
+ if(!k)return confirma('Excluir este pedido?','Excluir',()=>{if(!inicio())return;del('pedidos',id);fim('Pedido exclu\u00eddo.')},true);
+ const d=p.d||{},ps=k.parcelas||[],tot=ps.reduce((s,x)=>s+(+x.valor||0),0),pago=ps.reduce((s,x)=>s+(+x.pago||0),0);
+ modal(`<div class="mh"><div><h3>Excluir o pedido de ${esc(d.nome||'?')}?</h3><p class="mu sm" style="margin:6px 0 0">Esse pedido j\u00e1 virou um empr\u00e9stimo${k.emp!=null?' de '+brl(k.emp):''}: ${plural(ps.length,'parcela')}, total ${brl(tot)}${pago>.004?' ('+brl(pago)+' j\u00e1 pago)':''}. Enquanto o empr\u00e9stimo existir, o cliente v\u00ea as parcelas no portal.</p></div><button class="btn ic x" type="button" data-a="fechar" aria-label="Fechar">\u2715</button></div>
+  <div class="acts-m"><button class="btn" type="button" data-a="fechar">Cancelar</button><span class="sp"></span><button class="btn" type="button" id="pxSo">S\u00f3 o pedido</button><button class="btn perigo" type="button" id="pxTudo">Excluir pedido e empr\u00e9stimo</button></div>`);
+ $('pxSo').onclick=()=>{fechar();if(!inicio())return;del('pedidos',id);fim('Pedido exclu\u00eddo. O empr\u00e9stimo continua em Clientes.')};
+ $('pxTudo').onclick=()=>{fechar();if(!inicio())return;del('pedidos',id);apagaContrato(k.id);fim('Pedido e empr\u00e9stimo exclu\u00eddos.')}}
 function linkPortal(){const g=S.cfg,zEl=$('cfZap'),pEl=$('cfPortal');if(Store.modo==='sb'){const u=linkPortalBase();if(u)return u;if(!g.codigoPortal){toast('Sem o c\u00f3digo do portal. Recarregue a p\u00e1gina.');return''}toast('Informe o endere\u00e7o do portal (GitHub Pages) em Ajustes.');ir('ajustes');return''}const z=telDig((zEl&&zEl.value)||g.zap),base=String((pEl&&pEl.value.trim())||g.portalUrl||'').split('#')[0];if(!base){toast('Informe o endere\u00e7o do portal em Ajustes.');return''}if(!z){toast('Cadastre seu WhatsApp em Ajustes \u2192 Portal do cliente.');ir('ajustes');return''}const nm=norm(g.credor||'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');return base+'#'+(nm?nm+'-':'')+z}
 function copiar(txt,ok){if(!txt)return;const falha=()=>modal(`<div class="mh"><h3>Copie o texto</h3><button class="btn ic x" type="button" data-a="fechar" aria-label="Fechar">\u2715</button></div><textarea rows="4" readonly>${esc(txt)}</textarea>`);try{navigator.clipboard.writeText(txt).then(()=>toast(ok),falha)}catch(e){falha()}}
 
@@ -1501,7 +1544,7 @@ async function exportarXlsx(){
  try{const X=await carregaXLSX(),C=CUR,wb=X.utils.book_new();
   const cli=[...S.cli.values()].map(c=>{const i=C.ci.get(c.id);return{Cliente:c.nome,Telefone:c.tel||'',Grupo:c.grupo||'','Indicado por':c.indicacao||'',Saldo:i.saldo,'Fora do total':i.saldoFora||0,'Dias de atraso':i.atrAb,Rating:i.rating,Score:i.score,Faixa:RNOME[i.rating],Reincidente:i.reinc?'sim':'',Atrasos:i.nAtr,Negativado:c.negativado||'','Score Serasa':c.serasa??'',CPF:c.cpf||'',Nascimento:c.nasc||'',Trabalho:c.trab||'',Renda:+c.renda||'','Limite sugerido':i.lim,'Pode pegar':i.disp,'\u00daltimo contato':i.uc||''}});
   const peds=[...S.ped.values()].map(x=>({Recebido:x.recebido,C\u00f3digo:x.codigo||'',Nome:x.d?.nome||'',CPF:x.d?.cpf||'','Valor pedido':x.d?.valor||'',Parcelas:x.d?.parc||'',Renda:x.d?.renda||'',Negativado:x.d?.neg||'','Score Serasa':x.d?.score??'',Situa\u00e7\u00e3o:x.status,'Valor aprovado':x.valorAprovado||''}));
-  const par=[];for(const x of C.P)par.push({Cliente:x.c.nome,Contrato:x.k.id,Parcela:x.p.n,Vencimento:x.p.venc,'Venc. original':x.p.vencOrig||x.p.venc,Valor:+x.p.valor||0,Pago:+x.p.pago||0,Saldo:x.saldo,'Pago em':x.p.pagoEm||'',Situa\u00e7\u00e3o:situacao(x)[0],'Emprestado (contrato)':x.k.emp??'',Fonte:x.k.fonte||'','Fora do total':x.fora?'sim':''});
+  const par=[];for(const x of C.P)par.push({Cliente:x.c.nome,Contrato:x.k.id,Parcela:x.p.n,Vencimento:x.p.venc,'Venc. original':x.p.vencOrig||x.p.venc,Valor:+x.p.valor||0,Pago:+x.p.pago||0,Saldo:x.saldo,'Pago em':x.p.pagoEm||'',Situa\u00e7\u00e3o:situacao(x)[0],'Emprestado (contrato)':x.k.emp??'',Fonte:x.k.fonte||'','Fora do total':x.fora?'sim':'','S\u00f3 juros (vezes)':nRenov(x.k,x.p.n)||''});
   const ev=[...S.ev.values()].sort((a,b)=>(a.data+(a.hora||'')).localeCompare(b.data+(b.hora||''))).map(e=>({Data:e.data,Hora:e.hora||'',Cliente:S.cli.get(e.cli)?.nome||'',Tipo:e.tipo,Etapa:e.etapa||'',Valor:e.valor||'','Prometeu para':e.prom||'',Texto:e.txt||''}));
   const res=[['Resumo em',C.H],['A receber',C.carteira],['Capital na rua',C.capital],['Lucro previsto',C.lucroPrev],['Em atraso',C.atraso],['Pr\u00f3ximos 30 dias',C.prox30],['Recebido no m\u00eas',C.recMes],['Provis\u00e3o de seguran\u00e7a',C.prov]];
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(res),'Resumo');X.utils.book_append_sheet(wb,X.utils.json_to_sheet(cli),'Clientes');X.utils.book_append_sheet(wb,X.utils.json_to_sheet(par),'Parcelas');X.utils.book_append_sheet(wb,X.utils.json_to_sheet(ev.length?ev:[{Data:'',Tipo:''}]),'Cobran\u00e7as');if(peds.length)X.utils.book_append_sheet(wb,X.utils.json_to_sheet(peds),'Pedidos');
@@ -1530,11 +1573,16 @@ document.addEventListener('click',e=>{
   case'pagarP':mPagar(x.cli,[x.k+':'+x.n]);break;
   case'prom':{const it=FILA.get(x.cli);mProm(x.cli,it?it.itens.map(y=>y.key):null);break}
   case'adiar':mAdiar(x.k,x.n);break;
+  case'minimo':mMinimo(x.k,x.n);break;
   case'cli':{const cid=id||x.cli;if(cid){$('gav').classList.remove('on');mCli(cid)}break}
   case'cobrarCli':{$('gav').classList.remove('on');if(itemCobranca(id)){R={ids:[id],i:0,ok:0};$('rod').hidden=false;rodDesenha()}else mCli(id);break}
   case'editCli':mEditCli(id);break;
   case'novoCli':mEditCli(null);break;
   case'ctr':$('gav').classList.remove('on');mCtr(id);break;
+  case'ctrDel':{$('gav').classList.remove('on');const k=S.ctr.get(id);if(!k)break;const cli=k.cli,ps=k.parcelas||[],tot=ps.reduce((s,p)=>s+(+p.valor||0),0),pago=ps.reduce((s,p)=>s+(+p.pago||0),0);
+   modal(`<div class="mh"><div><h3>Excluir este contrato de ${brl(tot)}?</h3><p class="mu sm" style="margin:6px 0 0">${plural(ps.length,'parcela')}${pago>.004?', '+brl(pago)+' j\u00e1 pago':''}. Ele sai da carteira e o cliente deixa de ver essas parcelas no portal. Logo depois aparece o bot\u00e3o Desfazer.</p></div></div><div class="acts-m"><button class="btn" type="button" id="cdNo">Cancelar</button><span class="sp"></span><button class="btn perigo" type="button" id="cdOk">Excluir contrato</button></div>`);
+   $('cdNo').onclick=()=>mCli(cli);
+   $('cdOk').onclick=()=>{fechar();if(!inicio())return;apagaContrato(id);fim('Contrato exclu\u00eddo.');requestAnimationFrame(()=>{if(S.cli.has(cli))mCli(cli)})};break}
   case'rodada':rodada();break;
   case'rodWa':{const it=rodItem();if(it)registrarContato(it.c,it.itens,it.etapa,$('rodMsg').value);rodMarca('Mensagem registrada');break}
   case'rodLig':{const it=rodItem();if(it)registrarContato(it.c,it.itens,it.etapa,'liga\u00e7\u00e3o','lig');rodMarca('Liga\u00e7\u00e3o registrada');break}

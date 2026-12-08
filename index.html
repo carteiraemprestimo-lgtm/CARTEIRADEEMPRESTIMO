@@ -141,6 +141,10 @@ summary{cursor:pointer;color:var(--ciano);font-weight:600;font-size:15px;min-hei
 .passos li::before{content:"";height:6px;border-radius:999px;background:var(--ln)}
 .passos li.on{color:var(--ink)}.passos li.on::before,.passos li.feito::before{background:linear-gradient(90deg,var(--azul),var(--ciano))}
 .form{max-width:640px}
+.resumo{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;margin:0 0 16px;border-radius:14px;background:var(--campo);border:1px solid var(--ln)}
+.resumo>div{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px;font-size:14px;color:var(--mu);overflow-wrap:anywhere}
+.resumo b{color:var(--ink);font-size:15px}
+.resumo .bt{flex:0 0 auto}
 .form .bloco>p{margin:4px 0 16px;color:var(--mu);font-size:15px}
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
@@ -301,7 +305,7 @@ window.COMBINADO = {
      <article class="vidro bloco" id="cPagar"><h2>Como pagar</h2>
       <div id="pixSim"><div class="pix"><span class="mu">Chave PIX</span><b id="pixChave"></b><span class="mu" id="pixBanco"></span></div>
        <div class="acoes"><button class="bt sec" type="button" id="btCopiar">Copiar chave</button><a class="bt zap" id="btComprovante" href="#" target="_blank" rel="noopener">Mandar comprovante</a></div></div>
-      <div id="pixNao"><p class="mu" style="margin:8px 0 12px">Quando o seu pedido for aprovado, a chave PIX para pagar aparece aqui.</p><a class="bt zap" id="btFalar" href="#" target="_blank" rel="noopener">Falar no WhatsApp</a></div>
+      <div id="pixNao"><p class="mu" style="margin:8px 0 12px" id="pixNaoTxt">Quando o seu pedido for aprovado, a chave PIX para pagar aparece aqui.</p><a class="bt zap" id="btFalar" href="#" target="_blank" rel="noopener">Falar no WhatsApp</a></div>
      </article>
     </div>
    </div>
@@ -419,6 +423,7 @@ window.COMBINADO = {
    </section>
    <section class="vidro bloco" data-p="3" hidden>
     <h2>Seu pedido</h2><p>O valor final e as parcelas s&#xe3;o confirmados na aprova&#xe7;&#xe3;o.</p>
+    <div class="resumo" id="pedResumo" hidden><div id="pedResumoTxt"></div><button class="bt sec" type="button" id="pedAlterar">Alterar dados</button></div>
     <div class="f"><label for="valor">Quanto voc&#xea; precisa (R$)</label><input id="valor" inputmode="decimal" placeholder="1.000">
      <div class="chips" id="chV"><button type="button" data-v="500">R$ 500</button><button type="button" data-v="1000">R$ 1.000</button><button type="button" data-v="1500">R$ 1.500</button><button type="button" data-v="2000">R$ 2.000</button></div><span class="err" hidden></span></div>
     <div class="g2">
@@ -427,7 +432,7 @@ window.COMBINADO = {
     </div>
     <div class="f"><span class="lb" id="negL">Seu nome est&#xe1; negativado hoje?</span><div class="rd" role="radiogroup" aria-labelledby="negL"><input type="radio" name="neg" id="neg1" value="nao"><label for="neg1">N&#xe3;o</label><input type="radio" name="neg" id="neg2" value="sim"><label for="neg2">Sim</label><input type="radio" name="neg" id="neg3" value="naosei"><label for="neg3">N&#xe3;o sei</label></div><span class="err" hidden></span></div>
     <div class="f"><label for="score">Seu score no Serasa <small>(opcional)</small></label><input id="score" inputmode="numeric" placeholder="De 0 a 1000" maxlength="4"><small>Voc&#xea; v&#xea; o seu de gra&#xe7;a no <a href="https://www.serasa.com.br/score/" target="_blank" rel="noopener">app ou site da Serasa</a>.</small><span class="err" hidden></span></div>
-    <div class="acts"><button class="bt sec" type="button" data-go="2">Voltar</button><button class="bt pri" type="button" data-go="4">Revisar</button></div>
+    <div class="acts"><button class="bt sec" type="button" data-go="2" id="pedVolta3">Voltar</button><button class="bt pri" type="button" data-go="4">Revisar</button></div>
    </section>
    <section class="vidro bloco" data-p="4" hidden>
     <h2>Confira e envie</h2><p>Depois de enviar, voc&#xea; acompanha a resposta aqui no portal.</p>
@@ -751,9 +756,13 @@ function item(t, s, v, ch) {
 }
 function nada(ul, txt) { const li = document.createElement('li'); const s = document.createElement('span'); s.className = 'nada'; s.textContent = txt; li.append(s); ul.append(li); }
 
-async function abrirArea() {
-  mostra('telaArea');
-  $('areaCarregando').hidden = false; $('areaConteudo').hidden = true; $('areaAviso').hidden = true; $('btPedir').hidden = true;
+let areaEm = 0;
+async function abrirArea(quieto) {
+  if (!quieto) {
+    mostra('telaArea');
+    $('areaCarregando').hidden = false; $('areaConteudo').hidden = true; $('areaAviso').hidden = true; $('btPedir').hidden = true;
+  }
+  areaEm = Date.now();
   try {
     CONTA = await API.minhaConta();
     LS.set('combinado-ja-entrou', true);
@@ -768,10 +777,15 @@ async function abrirArea() {
     PARC = r[0]; PEDS = r[1] || [];
     pintaArea();
   } catch (err) {
+    if (quieto) return;
     $('areaCarregando').hidden = true;
     const av = $('areaAviso'); av.hidden = false; av.className = 'aviso er'; av.textContent = err.message;
   }
 }
+/* voltou para a aba do portal: busca de novo (o que mudou no painel aparece sem recarregar a pagina) */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && CONTA && CONTA.tipo === 'cliente' && !$('telaArea').hidden && Date.now() - areaEm > 15000) abrirArea(true);
+});
 function pintaArea() {
   const nome = primeiro(CONTA.nome || (CONTA.perfil && CONTA.perfil.nome) || '');
   $('ola').textContent = nome ? 'Ol\u00e1, ' + nome + '!' : 'Ol\u00e1!';
@@ -814,20 +828,22 @@ function pintaArea() {
   $('totQtd').textContent = PARC.qtd_abertas ? plural(PARC.qtd_abertas, 'parcela em aberto', 'parcelas em aberto') : 'Nenhuma parcela em aberto';
   $('totAtraso').hidden = !(PARC.em_atraso > 0); $('totAtraso').textContent = brl(PARC.em_atraso) + ' em atraso';
   /* como pagar */
-  const cr = CONTA.credor || {}, temPix = !!(CONTA.vinculado && cr.pix);
+  const cr = CONTA.credor || {}, temPix = !!(CONTA.vinculado && cr.pix), deve = PARC.qtd_abertas > 0;
   $('pixSim').hidden = !temPix; $('pixNao').hidden = temPix; $('btPagar').hidden = !temPix;
-  $('slipPe').textContent = temPix ? 'Pague pelo PIX e mande o comprovante.' : 'A chave PIX aparece aqui quando o pedido \u00e9 aprovado.';
+  $('slipPe').textContent = temPix ? 'Pague pelo PIX e mande o comprovante.' : deve ? 'Combine o pagamento pelo WhatsApp.' : 'A chave PIX aparece aqui quando o pedido \u00e9 aprovado.';
   if (temPix) {
     $('pixChave').textContent = cr.pix; $('pixBanco').textContent = cr.banco || '';
     const txt = 'Oi! Segue o comprovante do pagamento' + (px ? ' da parcela ' + px.numero + ' de ' + px.total + ' (vencimento ' + fData(px.vencimento) + '), valor ' + brl(px.valor) : '') + '. ' + titulo(CONTA.nome || '');
     const l = zapLink(cr.whatsapp, txt.trim()); $('btComprovante').hidden = !l; if (l) $('btComprovante').href = l;
   } else {
-    const l = zapLink(cr.whatsapp, 'Oi! Sou ' + titulo(CONTA.nome || '') + ', cliente do portal.'); $('btFalar').hidden = !l; if (l) $('btFalar').href = l;
+    const l = zapLink(cr.whatsapp, 'Oi! Sou ' + titulo(CONTA.nome || '') + ', cliente do portal.' + (deve ? ' Qual a chave PIX para pagar a parcela?' : '')); $('btFalar').hidden = !l; if (l) $('btFalar').href = l;
+    $('pixNaoTxt').textContent = !deve ? 'Quando o seu pedido for aprovado, a chave PIX para pagar aparece aqui.'
+      : 'Para pagar, fale com ' + (cr.nome ? titulo(cr.nome) : 'quem te emprestou') + (l ? ' pelo WhatsApp.' : '.');
   }
   /* listas */
   const todas = PARC.parcelas || [], ab = todas.filter(p => p.saldo > .004), pg = todas.filter(p => p.saldo <= .004);
   const ul = $('lParcelas'); ul.textContent = '';
-  for (const p of ab) { const [t, c] = SIT[p.situacao](p); ul.append(item('Parcela ' + p.numero + ' de ' + p.total, 'Vence ' + fData(p.vencimento) + (p.pago > 0 ? ', pago ' + brl(p.pago) + ' de ' + brl(p.valor) : ''), brl(p.saldo), chip(t, c))); }
+  for (const p of ab) { const [t, c] = SIT[p.situacao](p); ul.append(item('Parcela ' + p.numero + ' de ' + p.total, 'Vence ' + fData(p.vencimento) + (p.renovacoes > 0 ? ' \u00b7 renovada' + (p.renovacoes > 1 ? ' ' + p.renovacoes + ' vezes' : '') + ' \u00b7 voc\u00ea j\u00e1 pagou ' + brl(p.pago) : p.pago > 0 ? ', pago ' + brl(p.pago) + ' de ' + brl(p.valor) : ''), brl(p.saldo), chip(t, c))); }
   if (!ab.length) nada(ul, pg.length ? 'Nenhuma parcela em aberto.' : 'As parcelas aparecem aqui depois que o pedido \u00e9 aprovado.');
   $('parcResumo').textContent = ab.length ? plural(ab.length, 'em aberto', 'em aberto') : '';
   $('dPagas').hidden = !pg.length; $('pagasTit').textContent = 'Ver parcelas pagas (' + pg.length + ')';
@@ -1047,18 +1063,31 @@ $('fPed').addEventListener('input', guarda); $('fPed').addEventListener('change'
 function abrirPedido() {
   $('fPed').reset(); $('aut').checked = false; $('pedErro').hidden = true;
   const pf = (CONTA && CONTA.perfil) || {};
-  poeForm({ nome: pf.nome ? titulo(pf.nome) : '', cpf: pf.cpf ? fmtCpf(pf.cpf) : '', nasc: pf.nascimento || '', zap: pf.whatsapp ? fmtZap(pf.whatsapp) : '', cidade: pf.cidade || '', trab: pf.trabalho || '', renda: pf.renda ? (+pf.renda).toLocaleString('pt-BR') : '', dia: pf.dia_salario ? String(pf.dia_salario) : '' });
+  poeForm({ nome: pf.nome ? titulo(pf.nome) : '', cpf: pf.cpf ? fmtCpf(pf.cpf) : '', nasc: pf.nascimento || '', zap: pf.whatsapp ? fmtZap(pf.whatsapp) : '', cidade: pf.cidade || '', trab: pf.trabalho || '', renda: pf.renda ? (+pf.renda).toLocaleString('pt-BR') : '', dia: pf.dia_salario ? String(pf.dia_salario) : (PEDS && PEDS.length ? 'varia' : '') });
   poeForm(LS.get(RK(), {}));
   const trava = !!(CONTA && CONTA.verificado);
   if (trava) poeForm({ nome: pf.nome ? titulo(pf.nome) : '', cpf: pf.cpf ? fmtCpf(pf.cpf) : '', nasc: pf.nascimento ? String(pf.nascimento).slice(0, 10) : '' });
   for (const id of ['nome', 'cpf', 'nasc']) { $(id).readOnly = trava; $(id).classList.toggle('travado', trava); }
   $('pedDadosSub').textContent = trava ? 'Nome, CPF e nascimento v\u00eam do seu documento conferido.' : 'Use os mesmos dados do seu documento.';
   for (const el of document.querySelectorAll('#fPed [aria-invalid]')) erroCampo(el.id, '');
-  mostra('telaPedido'); vai(1);
+  /* quem ja tem os dados (de um pedido anterior ou do cadastro) vai direto para o pedido */
+  const ini = !valida(1, true) ? 1 : !valida(2, true) ? 2 : 3;
+  RAPIDO = ini === 3;
+  mostra('telaPedido'); vai(ini);
 }
-function valida(p) {
+let RAPIDO = false;
+function pintaResumo() {
+  const box = $('pedResumo'); box.hidden = !RAPIDO; if (!RAPIDO) return;
+  const d = dadosPedido(), t = $('pedResumoTxt'); t.textContent = '';
+  const L = [d.nome + ' \u00b7 CPF ' + fmtCpf(d.cpf), 'WhatsApp ' + fmtZap(d.whatsapp) + ' \u00b7 ' + d.cidade,
+    d.trabalho + ' \u00b7 ' + brl(d.renda) + ' por m\u00eas \u00b7 ' + (d.dia_salario ? 'recebe dia ' + d.dia_salario : 'dia de receber varia')];
+  const b = document.createElement('b'); b.textContent = 'Seus dados'; t.append(b);
+  for (const x of L) { const sp = document.createElement('span'); sp.textContent = x; t.append(sp); }
+}
+$('pedAlterar').addEventListener('click', () => { RAPIDO = false; vai(1); });
+function valida(p, quieto) {
   let ok = true, pri = null;
-  const t = (id, cond, msg) => { const v = erroCampo(id, cond ? '' : msg); if (!v && !pri) pri = id; ok = ok && v; };
+  const t = (id, cond, msg) => { if (quieto) { ok = ok && !!cond; return; } const v = erroCampo(id, cond ? '' : msg); if (!v && !pri) pri = id; ok = ok && v; };
   if (p === 1) {
     t('nome', $('nome').value.trim().split(/\s+/).length >= 2, 'Escreva nome e sobrenome.');
     t('cpf', cpfOk($('cpf').value), 'CPF inv\u00e1lido. Confira os n\u00fameros.');
@@ -1079,10 +1108,11 @@ function valida(p) {
 function vai(p) {
   for (const s of document.querySelectorAll('[data-p]')) s.hidden = +s.dataset.p !== p;
   document.querySelectorAll('#passos li').forEach((li, i) => { li.classList.toggle('on', i === p - 1); li.classList.toggle('feito', i < p - 1); });
+  if (p === 3) pintaResumo();
   if (p === 4) revisar();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const alvo = +b.dataset.go, atual = +b.closest('[data-p]').dataset.p; if (alvo > atual && !valida(atual)) return; vai(alvo); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.id === 'pedVolta3' && RAPIDO) { mostra('telaArea'); return; } const alvo = +b.dataset.go, atual = +b.closest('[data-p]').dataset.p; if (alvo > atual && !valida(atual)) return; vai(alvo); });
 const NEG = { nao: 'N\u00e3o', sim: 'Sim', naosei: 'N\u00e3o sei' };
 function dadosPedido() {
   const n = (document.querySelector('input[name=neg]:checked') || {}).value || '';
