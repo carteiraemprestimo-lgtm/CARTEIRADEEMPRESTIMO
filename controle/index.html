@@ -336,13 +336,24 @@ body.alarme #alarmeTag{display:flex}
 .acs-img.grande{position:fixed;inset:10px;z-index:120;width:auto;max-height:none;aspect-ratio:auto;background:color-mix(in srgb,var(--bg) 96%,transparent);cursor:zoom-out}
 .acs-img:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 .ped-h .chip{flex:none}
+.nav a[data-v=acessos] b{animation:acs-pulsa 1.8s ease-out infinite}
+@keyframes acs-pulsa{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--red) 70%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.nav a[data-v=acessos] b{animation:none}}
+.conv{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;margin-top:14px;padding:14px;border:1px solid var(--ln);border-radius:16px;background:color-mix(in srgb,var(--teal) 5%,transparent)}
+.conv-t{display:flex;flex-direction:column;gap:3px;align-self:center}
+.conv .lab{margin:0}
+.conv .btn{min-height:44px;white-space:nowrap;justify-content:center}
+@media (max-width:980px){.conv{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.conv-t,.conv .btn{grid-column:1/-1}}
+@media (max-width:560px){.conv{grid-template-columns:minmax(0,1fr)}}
 .acs-av{margin:0 0 12px;padding:10px 12px;border-radius:12px;font-size:13px;border:1px solid color-mix(in srgb,var(--amber) 50%,transparent);background:color-mix(in srgb,var(--amber) 10%,transparent)}
 .lcs{display:flex;flex-direction:column}
-.lc{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
+.lc{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
+.lgn-s{display:flex;gap:8px;align-items:stretch}
+.lgn-s input{flex:1;min-width:0}
 .lc:first-child{border-top:0}
 .lc-t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .lc-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:560px){.lc{grid-template-columns:minmax(0,1fr) auto}.lc .btn{grid-column:1/-1;justify-self:start}.acs-fotos{gap:8px}}
+@media (max-width:560px){.lc{grid-template-columns:minmax(0,1fr) auto auto}.lc .lc-t{grid-column:1/-1}.lc .chip{justify-self:start}.acs-fotos{gap:8px}}
 </style>
 <div class="lgw" id="login" hidden>
  <form class="lg-box card" id="lgF" novalidate>
@@ -477,7 +488,7 @@ async function recarregarSb(){const livre=()=>SB&&!pendSb&&!TX&&$('dlg').hidden&
 async function iniciarSb(){Store.modo='sb';MODO_SB=true;document.querySelector('.nav a[data-v=acessos]').hidden=false;agendar();
  try{await carregaSb();SB=window.supabase.createClient(SB_URL,SB_KEY,{auth:{storageKey:'combinado-painel',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}})}
  catch(e){aviso('N\u00e3o consegui carregar o login do banco. Confira a internet e recarregue a p\u00e1gina.','e');S.pronto=true;agendar();return}
- SB.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>mostraLogin('nova'),0);else if(ev==='SIGNED_OUT')setTimeout(()=>{S.cli.clear();S.ctr.clear();S.ev.clear();S.ped.clear();S.email='';ACS.pedidos=[];ACS.contas=[];ACS.ok=false;ACS.fotos.clear();agendar();mostraLogin()},0)});
+ SB.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>mostraLogin('nova'),0);else if(ev==='SIGNED_OUT')setTimeout(()=>{S.cli.clear();S.ctr.clear();S.ev.clear();S.ped.clear();S.email='';ACS.pedidos=[];ACS.contas=[];ACS.ok=false;ACS.vistos=null;ACS.fotos.clear();agendar();mostraLogin()},0)});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ultCarga>60000)recarregarSb()});
  setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-ultCarga>120000)recarregarSb()},30000);
  let s=null;try{const{data}=await SB.auth.getSession();s=data.session}catch(e){}
@@ -580,7 +591,10 @@ const fmtCpfP=c=>String(c||'').replace(/\D/g,'').replace(/(\d{3})(\d{3})(\d{3})(
 async function carregaAcessos(){if(!SB||ACS.carregando)return;ACS.carregando=true;
  try{const j=await rpcSb('listar_acessos');const velhos=new Map(ACS.pedidos.map(p=>[p.id,p]));
   ACS.pedidos=(j.pedidos||[]).map(p=>{const v=velhos.get(p.id);if(v&&v.analise&&!p.analise)p.analise=v.analise;if(v&&v.analiseErro)p.analiseErro=v.analiseErro;return p});
-  ACS.contas=j.contas||[];ACS.ok=true;ACS.erro=''}
+  ACS.contas=j.contas||[];ACS.ok=true;ACS.erro='';
+  const pend=ACS.pedidos.filter(p=>p.status==='pendente');
+  if(ACS.vistos){const novos=pend.filter(p=>!ACS.vistos.has(p.id));if(novos.length)toast(novos.length===1?'Novo pedido de acesso: '+novos[0].nome:novos.length+' pedidos de acesso novos')}
+  ACS.vistos=new Set(pend.map(p=>p.id))}
  catch(e){ACS.erro=msgSb(e)}finally{ACS.carregando=false}
  agendar();motorFila()}
 function fotoAcs(id,tipo){const k=id+':'+tipo;if(ACS.fotos.has(k))return ACS.fotos.get(k);
@@ -610,17 +624,32 @@ function acsCard(p){const v=vereditoAcs(p),st=stAcs(p,v);
  const quando=dataLocal(p.decidido_em||p.enviado_em);
  return`<button type="button" class="ped" data-a="acs" data-id="${esc(p.id)}"><div class="ped-h"><b>${esc(p.nome)}</b><span class="chip ${st[1]}">${esc(st[0])}</span></div><div class="ped-v">${v.foto&&v.foto.sim!=null?`<b class="num">${v.foto.sim}%</b><span class="mu sm">rosto parecido \u00b7</span>`:''}<span class="mu sm">${esc(p.codigo)} \u00b7 ${esc(dm(quando))}</span></div><span class="mu xs">${esc(al||(v.pronto?'Sem alertas.':p.analiseErro?p.analiseErro:'Conferindo as fotos\u2026'))}</span></button>`}
 function contasHtml(){const L=ACS.contas;if(!L.length)return'<p class="mu">Ningu\u00e9m entrou no portal ainda.</p>';
- return`<div class="lcs">${L.map(a=>{const st=ST_CONTA[a.status]||[a.status,''];return`<div class="lc"><div class="lc-t"><b>${esc(a.nome||a.email||'?')}</b><span class="mu xs">${esc(a.email||'')}${a.cliente?' \u00b7 cliente: '+esc(a.cliente):''}${a.ultimo_acesso?' \u00b7 entrou '+esc(dm(dataLocal(a.ultimo_acesso))):''}</span></div><span class="chip ${st[1]}">${esc(st[0])}</span>${!S.ro&&(a.status==='ativo'||a.status==='bloqueado')?`<button class="btn" type="button" data-a="acsBloq" data-id="${esc(a.usuario)}" data-b="${a.status==='ativo'?1:0}">${a.status==='ativo'?'Bloquear':'Liberar'}</button>`:'<span></span>'}</div>`}).join('')}</div>`}
+ return`<div class="lcs">${L.map(a=>{const st=ST_CONTA[a.status]||[a.status,''];return`<div class="lc"><div class="lc-t"><b>${esc(a.nome||a.email||'?')}</b><span class="mu xs">${esc(a.email||'')}${a.cliente?' \u00b7 cliente: '+esc(a.cliente):''}${a.ultimo_acesso?' \u00b7 entrou '+esc(dm(dataLocal(a.ultimo_acesso))):''}</span></div><span class="chip ${st[1]}">${esc(st[0])}</span>${S.ro?'<span></span>':`<button class="btn" type="button" data-a="acsLogin" data-id="${esc(a.usuario)}">E-mail e senha</button>`}${!S.ro&&(a.status==='ativo'||a.status==='bloqueado')?`<button class="btn" type="button" data-a="acsBloq" data-id="${esc(a.usuario)}" data-b="${a.status==='ativo'?1:0}">${a.status==='ativo'?'Bloquear':'Liberar'}</button>`:'<span></span>'}</div>`}).join('')}</div>`}
 function vAcessos(C){const el=$('v-acessos');
- if(Store.modo!=='sb'){el.innerHTML='<section class="card"><h2 class="h2">Pedidos de acesso</h2><p class="mu">Os pedidos de acesso ao portal aparecem aqui quando o painel est\u00e1 ligado ao banco (Supabase).</p></section>';return}
- if(!ACS.ok&&!ACS.erro){el.innerHTML=carregando();if(!ACS.carregando)carregaAcessos();return}
+ if(Store.modo!=='sb'){el.dataset.ok='';el.innerHTML='<section class="card"><h2 class="h2">Pedidos de acesso</h2><p class="mu">Os pedidos de acesso ao portal aparecem aqui quando o painel est\u00e1 ligado ao banco (Supabase).</p></section>';return}
+ /* parte fixa (montada uma vez, para nao apagar o numero enquanto voce digita) */
+ if(!el.dataset.ok){el.dataset.ok='1';el.innerHTML=`<section class="card"><div class="card-h"><div><h2 class="h2">Pedidos de acesso ao portal</h2><p class="mu sm" style="margin:4px 0 0">Quem ainda n\u00e3o tem acesso manda os dados, uma selfie segurando o documento com foto e uma foto do documento. O motor compara os rostos e confere os dados. Voc\u00ea aprova ou recusa. S\u00f3 depois disso o cliente entra e pode pedir empr\u00e9stimo.</p></div><div class="btns"><button class="pill" type="button" data-a="acsAtualizar">Atualizar</button><button class="pill" type="button" data-a="portalLink">Copiar link do portal</button></div></div>
+  <form class="conv" id="convF" novalidate><div class="conv-t"><b>Convidar pelo WhatsApp</b><span class="mu xs">Digite o n\u00famero: o WhatsApp abre com o convite e o link do portal prontos para enviar.</span></div><label class="lab">WhatsApp do cliente<input id="convZap" inputmode="tel" autocomplete="off" placeholder="(62) 99999-9999" maxlength="16"></label><label class="lab">Nome (opcional)<input id="convNome" autocomplete="off" placeholder="Ex.: Ana"></label><button class="btn wa" type="submit">Enviar no WhatsApp</button></form></section><div id="acsCorpo"></div>`;
+  $('convZap').addEventListener('input',e=>{e.target.value=mascZap(e.target.value)});
+  $('convF').addEventListener('submit',e=>{e.preventDefault();convidar()})}
+ const corpo=$('acsCorpo');
+ if(!ACS.ok&&!ACS.erro){corpo.innerHTML=carregando();if(!ACS.carregando)carregaAcessos();return}
  const pend=ACS.pedidos.filter(x=>x.status==='pendente'),dec=ACS.pedidos.filter(x=>x.status!=='pendente'),nf=pend.filter(x=>!vereditoAcs(x).pronto&&!x.analiseErro).length;
- el.innerHTML=`<section class="card"><div class="card-h"><div><h2 class="h2">Pedidos de acesso ao portal</h2><p class="mu sm" style="margin:4px 0 0">Quem ainda n\u00e3o tem acesso manda os dados, uma selfie segurando o documento com foto e uma foto do documento. O motor compara os rostos e confere os dados. Voc\u00ea aprova ou recusa. S\u00f3 depois disso o cliente entra e pode pedir empr\u00e9stimo.</p></div><div class="btns"><button class="pill" type="button" data-a="acsAtualizar">Atualizar</button><button class="pill" type="button" data-a="portalLink">Copiar link do portal</button></div></div>
+ corpo.innerHTML=`<section class="card" style="margin-top:14px"><h2 class="h2" style="margin-bottom:12px">Esperando voc\u00ea${pend.length?' ('+pend.length+')':''}</h2>
   ${ACS.erro?`<p class="acs-av">${esc(ACS.erro)}</p>`:''}${MOTOR.erro&&nf?`<p class="acs-av">${esc(MOTOR.erro)}</p>`:''}
-  ${pend.length?`<div class="peds">${pend.map(acsCard).join('')}</div>`:'<p class="mu">Nenhum pedido de acesso esperando. Mande o link do portal para quem quer pegar empr\u00e9stimo.</p>'}
+  ${pend.length?`<div class="peds">${pend.map(acsCard).join('')}</div>`:'<p class="mu">Nenhum pedido de acesso esperando. Use o convite acima para mandar o link do portal.</p>'}
   ${dec.length?`<h3 style="margin:20px 0 10px;font-size:15px">J\u00e1 decididos</h3><div class="peds">${dec.map(acsCard).join('')}</div>`:''}
   <details class="regras" style="margin-top:14px"><summary>O que o motor confere</summary><ul class="rz"><li>Se tem rosto na selfie e na foto do documento, e se s\u00e3o da mesma pessoa (rosto parecido, em %).</li><li>Se o documento aparece na m\u00e3o, na selfie, e se \u00e9 o mesmo da foto de perto.</li><li>Se as fotos est\u00e3o claras e n\u00edtidas, e se n\u00e3o mandaram a mesma foto duas vezes.</li><li>CPF v\u00e1lido, 18 anos ou mais, CPF ou WhatsApp j\u00e1 usado em outro login, e se j\u00e1 \u00e9 seu cliente.</li><li>O motor ajuda, mas quem decide \u00e9 voc\u00ea: olhe sempre as fotos. Ele roda neste aparelho; as fotos n\u00e3o saem do seu banco.</li><li>Fotos de pedidos recusados somem sozinhas em 30 dias. Nos aprovados, voc\u00ea apaga quando quiser.</li></ul></details></section>
   <section class="card" style="margin-top:14px"><h2 class="h2" style="margin-bottom:10px">Logins do portal</h2>${contasHtml()}</section>`}
+/* convite pelo WhatsApp: numero -> abre o WhatsApp com a mensagem e o link do portal */
+function mascZap(v){let d=String(v||'').replace(/\D/g,'');if(d.length>11&&d.startsWith('55'))d=d.slice(2);d=d.slice(0,11);
+ if(d.length<=2)return d;if(d.length<=6)return`(${d.slice(0,2)}) ${d.slice(2)}`;if(d.length<=10)return`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;return`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`}
+function msgConvite(nome,link){return`${nome?'Oi, '+chamar({nome})+'!':'Oi!'} Para pedir empr\u00e9stimo comigo, fa\u00e7a seu cadastro por este link: ${link}\n\nVoc\u00ea preenche seus dados e manda uma selfie segurando seu documento com foto (RG ou CNH). Assim que eu aprovar, voc\u00ea j\u00e1 consegue fazer o pedido por l\u00e1.`}
+function convidar(){let d=$('convZap').value.replace(/\D/g,'');if(d.length>11&&d.startsWith('55'))d=d.slice(2);
+ if(d.length<10||d.length>11){toast('Digite o WhatsApp com DDD. Ex.: (62) 99999-9999');$('convZap').focus();return}
+ const link=linkPortal();if(!link)return;
+ const w=window.open(waLink({tel:d},msgConvite(($('convNome').value||'').trim(),link)),'_blank');if(w)try{w.opener=null}catch(e){}
+ toast('WhatsApp aberto com o convite. \u00c9 s\u00f3 tocar em enviar.');$('convZap').value='';$('convNome').value=''}
 function msgAcesso(tipo,p,motivo){const nome=chamar({nome:p.nome}),link=linkPortalBase();
  if(tipo==='ok')return`Oi ${nome}! Seu acesso ao portal foi liberado. Entre com o seu e-mail e senha${link?': '+link:''}. Por l\u00e1 voc\u00ea acompanha suas parcelas e faz pedidos de empr\u00e9stimo.`;
  return`Oi ${nome}! N\u00e3o consegui confirmar o seu acesso ao portal${motivo?': '+motivo:'.'}${/[.!?]$/.test(motivo||'.')?'':'.'} Voc\u00ea pode mandar de novo pelo portal${link?': '+link:''}.`}
@@ -635,7 +664,7 @@ function mAcs(id){const p=ACS.pedidos.find(x=>x.id===id);if(!p)return;const v=ve
    ${v.foto&&v.foto.sim!=null?`<div class="kv"><span>Rosto parecido com o documento</span><b>${v.foto.sim}%</b></div>`:''}
    <ul class="rz">${mot.map(([n,t])=>`<li class="${n==='er'?'dn':n==='wa'?'am':''}">${esc(t)}</li>`).join('')}${!v.pronto&&aberto?`<li class="am">${esc(p.analiseErro||'O motor ainda est\u00e1 conferindo as fotos.')}</li>`:''}</ul>
    <p class="mu xs" style="margin:0">O motor ajuda; quem decide \u00e9 voc\u00ea. Compare o rosto da selfie com o do documento.</p></aside></div>
-  <div class="acts-m">${!aberto&&!ro&&temFotos?'<button class="btn perigo" type="button" id="acsApagar">Apagar fotos</button>':''}<span class="sp"></span><a class="btn wa" href="${esc(waLink({tel:p.whatsapp},'Oi '+chamar({nome:p.nome})+'! '))}" target="_blank" rel="noopener">WhatsApp</a>${aberto&&!ro?`${temFotos?'<button class="btn" type="button" id="acsDeNovo">Analisar de novo</button>':''}<button class="btn perigo" type="button" id="acsNo">Recusar</button><button class="pill pri" type="button" id="acsOk">Aprovar acesso</button>`:''}</div>`,'wide');
+  <div class="acts-m">${!aberto&&!ro&&temFotos?'<button class="btn perigo" type="button" id="acsApagar">Apagar fotos</button>':''}${!ro&&ACS.contas.some(x=>x.usuario===p.usuario)?`<button class="btn" type="button" data-a="acsLogin" data-id="${esc(p.usuario)}">E-mail e senha</button>`:''}<span class="sp"></span><a class="btn wa" href="${esc(waLink({tel:p.whatsapp},'Oi '+chamar({nome:p.nome})+'! '))}" target="_blank" rel="noopener">WhatsApp</a>${aberto&&!ro?`${temFotos?'<button class="btn" type="button" id="acsDeNovo">Analisar de novo</button>':''}<button class="btn perigo" type="button" id="acsNo">Recusar</button><button class="pill pri" type="button" id="acsOk">Aprovar acesso</button>`:''}</div>`,'wide');
  if(temFotos)for(const[t,eid]of[['selfie','acsF1'],['documento','acsF2']]){
   if(!(p.fotos&&p.fotos[t])){$(eid).textContent='sem foto';continue}
   fotoAcs(p.id,t).then(u=>{const e=$(eid);if(!e)return;if(!u){e.textContent='foto n\u00e3o encontrada';return}e.textContent='';const i=new Image();i.src=u;i.alt=t==='selfie'?'Selfie de '+p.nome:'Documento de '+p.nome;e.append(i);
@@ -658,6 +687,53 @@ async function motorFila(){if(MOTOR.rodando||Store.modo!=='sb')return;
   if(!S.ro)rpcSb('salvar_analise_acesso',{p_solicitacao:p.id,p_analise:r}).catch(()=>{})}
  catch(e){p.analiseErro=String((e&&e.message)||e||'O motor n\u00e3o conseguiu conferir.');MOTOR.erro=p.analiseErro}
  finally{MOTOR.feitos.add(p.id);MOTOR.rodando=null;agendar();const b=$('dlgBox');if(!$('dlg').hidden&&b.querySelector(`[data-acs="${p.id}"]`)&&!$('acsMot')?.value)mAcs(p.id);setTimeout(motorFila,30)}}
+/* bolinha vermelha no icone da aba + numero no titulo quando tem alguem esperando (acesso ou pedido novo) */
+const ABA={titulo:document.title,icones:null,n:-1,img:null};
+function avisoAba(){const n=ACS.pedidos.filter(x=>x.status==='pendente').length+[...S.ped.values()].filter(x=>x.status==='novo').length;
+ if(n===ABA.n)return;ABA.n=n;document.title=(n?'('+n+') ':'')+ABA.titulo;
+ if(!ABA.icones)ABA.icones=[...document.querySelectorAll('link[rel~="icon"]')].map(l=>[l,l.getAttribute('href'),l.getAttribute('type')]);
+ if(!ABA.icones.length)return;
+ if(!n){for(const[l,h,t]of ABA.icones){l.setAttribute('href',h);if(t)l.setAttribute('type',t)}return}
+ const desenha=()=>{if(ABA.n<1)return;try{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.drawImage(ABA.img,0,0,64,64);
+  x.beginPath();x.arc(48,16,14,0,Math.PI*2);x.fillStyle='#ff2d55';x.fill();x.lineWidth=5;x.strokeStyle='#ffffff';x.stroke();
+  const u=c.toDataURL('image/png');for(const[l]of ABA.icones){l.setAttribute('type','image/png');l.setAttribute('href',u)}}catch(e){}};
+ if(ABA.img&&ABA.img.complete&&ABA.img.naturalWidth)desenha();
+ else{ABA.img=new Image();ABA.img.onload=desenha;ABA.img.src=(ABA.icones.find(([,,t])=>t==='image/svg+xml')||ABA.icones[0])[1]}}
+/* confere pedidos de acesso novos a cada minuto, mesmo com o painel em outra aba */
+setInterval(()=>{if(Store.modo==='sb'&&ACS.ok&&!ACS.carregando)carregaAcessos()},60000);
+/* e-mail e senha de um login do portal (cliente esqueceu a senha ou digitou o e-mail errado) */
+function senhaFacil(){const p=['casa','bola','lua','sol','mar','flor','rio','cafe','azul','mel','pato','gato'],r=new Uint32Array(2);crypto.getRandomValues(r);return p[r[0]%p.length]+String(1000+r[1]%9000)}
+function mLogin(uid){const a=ACS.contas.find(x=>x.usuario===uid);if(!a){toast('Login n\u00e3o encontrado. Clique em Atualizar.');return}
+ modal(`<div class="mh"><div style="flex:1"><h3>E-mail e senha de ${esc(a.nome||a.email||'cliente')}</h3><p class="mu sm" style="margin:4px 0 0">Para quando o cliente esqueceu a senha ou digitou o e-mail errado.</p></div><button class="btn ic x" type="button" data-a="fechar" aria-label="Fechar">\u2715</button></div>
+  <label class="lab">E-mail de login<input id="lgnEmail" type="email" autocomplete="off" spellcheck="false" value="${esc(a.email||'')}"></label>
+  <label class="lab">Senha nova (deixe vazio para n\u00e3o trocar)<span class="lgn-s"><input id="lgnSenha" autocomplete="off" spellcheck="false" placeholder="m\u00ednimo 6 letras ou n\u00fameros"><button class="btn" type="button" id="lgnGera">Gerar</button></span></label>
+  <p class="acs-av" id="lgnErro" role="alert" hidden></p>
+  <div class="acts-m"><span class="sp"></span><button class="btn" type="button" data-a="fechar">Cancelar</button><button class="pill pri" type="button" id="lgnOk">Salvar</button></div>`);
+ $('lgnGera').onclick=()=>{$('lgnSenha').value=senhaFacil();$('lgnSenha').focus()};
+ $('lgnOk').onclick=async()=>{const em=$('lgnEmail').value.trim().toLowerCase(),se=$('lgnSenha').value.trim(),er=$('lgnErro'),b=$('lgnOk');er.hidden=true;
+  const muda=!!em&&em!==String(a.email||'').toLowerCase();
+  if(!muda&&!se){er.textContent='Nada para salvar: troque o e-mail ou escreva uma senha nova.';er.hidden=false;return}
+  if(se&&se.length<6){er.textContent='A senha precisa ter pelo menos 6 letras ou n\u00fameros.';er.hidden=false;return}
+  b.disabled=true;b.textContent='Salvando\u2026';
+  try{let email=a.email;if(muda)email=(await rpcSb('trocar_email_cliente',{p_usuario:uid,p_email:em})).email;if(se)await rpcSb('trocar_senha_cliente',{p_usuario:uid,p_senha:se});
+   await carregaAcessos();const link=linkPortalBase(),nome=chamar({nome:a.nome||''});
+   const msg=`Oi${nome?', '+nome:''}! Ajustei o seu acesso ao portal.\nE-mail: ${email}${se?'\nSenha: '+se:''}${link?'\nEntre por aqui: '+link:''}`;
+   modal(`<div class="mh"><h3>\u2713 Login de ${esc(a.nome||email)} atualizado</h3></div><p class="mu sm" style="margin:0">Mande para o cliente:</p><div class="pv">${esc(msg)}</div><div class="acts-m"><button class="btn" type="button" data-a="fechar">Fechar</button>${a.whatsapp?`<a class="btn wa" href="${esc(waLink({tel:a.whatsapp},msg))}" target="_blank" rel="noopener" data-a="fechar">Mandar no WhatsApp</a>`:`<button class="btn" type="button" data-a="fechar" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.t)" data-t="${esc(msg)}">Copiar</button>`}</div>`)}
+  catch(e){er.textContent=msgSb(e);er.hidden=false;b.disabled=false;b.textContent='Salvar'}}}
+/* trocar a propria senha (quem empresta) */
+function mMinhaSenha(){
+ modal(`<div class="mh"><div style="flex:1"><h3>Trocar minha senha</h3><p class="mu sm" style="margin:4px 0 0">Login: ${esc(S.email||'')}</p></div><button class="btn ic x" type="button" data-a="fechar" aria-label="Fechar">\u2715</button></div>
+  <label class="lab">Senha atual<input id="msAtual" type="password" autocomplete="current-password"></label>
+  <label class="lab">Senha nova<input id="msNova" type="password" autocomplete="new-password" placeholder="m\u00ednimo 6 letras ou n\u00fameros"></label>
+  <label class="lab">Repita a senha nova<input id="msNova2" type="password" autocomplete="new-password"></label>
+  <p class="acs-av" id="msErro" role="alert" hidden></p>
+  <div class="acts-m"><span class="sp"></span><button class="btn" type="button" data-a="fechar">Cancelar</button><button class="pill pri" type="button" id="msOk">Trocar senha</button></div>`);
+ $('msOk').onclick=async()=>{const at=$('msAtual').value,n1=$('msNova').value.trim(),n2=$('msNova2').value.trim(),er=$('msErro'),b=$('msOk');er.hidden=true;
+  const falha=t=>{er.textContent=t;er.hidden=false};
+  if(!at)return falha('Digite a senha atual.');if(n1.length<6)return falha('A senha nova precisa ter pelo menos 6 letras ou n\u00fameros.');if(n1!==n2)return falha('As duas senhas novas n\u00e3o s\u00e3o iguais.');
+  b.disabled=true;b.textContent='Trocando\u2026';
+  try{await rpcSb('trocar_minha_senha',{p_atual:at,p_nova:n1});fechar();toast('Senha trocada. Use a nova na pr\u00f3xima vez que entrar.')}
+  catch(e){falha(msgSb(e));b.disabled=false;b.textContent='Trocar senha'}}}
 let tLocal=0;
 function salvarLocal(){clearTimeout(tLocal);tLocal=setTimeout(()=>{tLocal=0;try{localStorage.setItem(LK,JSON.stringify(exportar()))}catch(e){aviso('N\u00e3o consegui salvar neste navegador. Baixe um backup em Ajustes.','e')}},60)}
 addEventListener('pagehide',()=>{if(tLocal&&Store.modo==='local'){clearTimeout(tLocal);tLocal=0;try{localStorage.setItem(LK,JSON.stringify(exportar()))}catch(e){}}});
@@ -842,7 +918,7 @@ function render(){
  $('pDia').textContent=DSF[dow(C.H)]+', '+dm(C.H);
  const pb=$('pBanco');pb.className='pill '+(Store.modo==='db'||Store.modo==='sb'?'live':Store.modo==='local'?'off':'');pb.innerHTML='<i></i>'+(Store.modo==='sb'?(S.ro?'banco \u00b7 s\u00f3 leitura':pendSb?'salvando\u2026':'banco conectado'):Store.modo==='db'?(S.ro?'banco \u00b7 s\u00f3 leitura':'banco conectado'):Store.modo==='local'?'s\u00f3 neste navegador':'conectando\u2026');
  $('sub').textContent='Controle de empr\u00e9stimos'+(C.cfg.fonte?' \u00b7 fonte '+C.cfg.fonte:'');
- const nf=document.querySelector('.nav a[data-v=hoje]');nf.querySelector('b')?.remove();const nq=C.plano[0]?C.plano[0].its.length:0;if(nq)nf.insertAdjacentHTML('beforeend','<b>'+nq+'</b>');const np=document.querySelector('.nav a[data-v=pedidos]');np.querySelector('b')?.remove();const nn=[...S.ped.values()].filter(x=>x.status==='novo').length;if(nn)np.insertAdjacentHTML('beforeend','<b>'+nn+'</b>');const na=document.querySelector('.nav a[data-v=acessos]');na.querySelector('b')?.remove();const nA=ACS.pedidos.filter(x=>x.status==='pendente').length;if(nA)na.insertAdjacentHTML('beforeend','<b>'+nA+'</b>');
+ const nf=document.querySelector('.nav a[data-v=hoje]');nf.querySelector('b')?.remove();const nq=C.plano[0]?C.plano[0].its.length:0;if(nq)nf.insertAdjacentHTML('beforeend','<b>'+nq+'</b>');const np=document.querySelector('.nav a[data-v=pedidos]');np.querySelector('b')?.remove();const nn=[...S.ped.values()].filter(x=>x.status==='novo').length;if(nn)np.insertAdjacentHTML('beforeend','<b>'+nn+'</b>');const na=document.querySelector('.nav a[data-v=acessos]');na.querySelector('b')?.remove();const nA=ACS.pedidos.filter(x=>x.status==='pendente').length;if(nA)na.insertAdjacentHTML('beforeend','<b>'+nA+'</b>');avisoAba();
  if(S.view==='hoje')vHoje(C);else if(S.view==='painel')vPainel(C);else if(S.view==='agenda')vAgenda(C);else if(S.view==='clientes')vClientes(C);else if(S.view==='pedidos')vPedidos(C);else if(S.view==='acessos')vAcessos(C);else if(S.view==='ajustes'&&!$('v-ajustes').dataset.ok)vAjustes(C);
  alarme(C);pendencias(C);
 }
@@ -1026,7 +1102,7 @@ function vAjustes(C){
  </section>
  <section class="card aj"><h3>Dados e banco</h3>
   <p class="sm">${Store.modo==='sb'?'<span class="up">\u25cf</span> Banco Supabase: os dados ficam salvos na nuvem e abrem no celular e no computador com o seu login'+(S.email?' ('+esc(S.email)+')':'')+'.':Store.modo==='db'?'<span class="up">\u25cf</span> Banco do Claude: os dados ficam salvos na nuvem, abrem no celular e no computador, e s\u00f3 voc\u00ea (dono) l\u00ea e grava.':'<span class="am">\u25cf</span> Modo navegador: os dados ficam s\u00f3 neste aparelho. Baixe backups com frequ\u00eancia.'}</p>
-  <p class="mu sm">${S.cli.size} clientes \u00b7 ${S.ctr.size} contratos \u00b7 ${S.ev.size} registros de cobran\u00e7a</p>${Store.modo==='sb'?'<div class="btns"><button class="btn" type="button" data-a="sairSb">Sair da conta</button></div>':''}
+  <p class="mu sm">${S.cli.size} clientes \u00b7 ${S.ctr.size} contratos \u00b7 ${S.ev.size} registros de cobran\u00e7a</p>${Store.modo==='sb'?'<div class="btns"><button class="btn" type="button" data-a="minhaSenha">Trocar minha senha</button><button class="btn" type="button" data-a="sairSb">Sair da conta</button></div>':''}
   <div class="btns"><button class="pill" type="button" data-a="importar">\u2b06 Importar planilha (.xlsx) ou backup (.json)</button></div>
   <div class="btns"><button class="btn" type="button" data-a="expXlsx">Baixar Excel</button><button class="btn" type="button" data-a="expJson">Baixar backup (.json)</button><button class="btn" type="button" data-a="cpJson">Copiar backup</button></div>
   <p class="mu xs">A importa\u00e7\u00e3o l\u00ea o mesmo modelo da sua planilha (QUEM?, VALOR A PAGAR, DATA PAGAMENTO, Total fixo). Linhas com valor viram contratos; linhas zeradas viram clientes sem saldo.</p>
@@ -1480,6 +1556,7 @@ document.addEventListener('click',e=>{
   case'expXlsx':exportarXlsx();break;
   case'cpJson':navigator.clipboard&&navigator.clipboard.writeText(JSON.stringify(exportar())).then(()=>toast('Backup copiado. Cole num lugar seguro.'),()=>toast('N\u00e3o consegui copiar.'));break;
   case'sairSb':if(SB)SB.auth.signOut();break;
+   case'minhaSenha':mMinhaSenha();break;
    case'apagarTudo':confirma('Apagar todos os clientes, contratos e registros?','Apagar tudo',()=>{if(!inicio())return;[...S.ped.keys()].forEach(i=>del('pedidos',i));[...S.ev.keys()].forEach(i=>del('eventos',i));[...S.ctr.keys()].forEach(i=>del('contratos',i));[...S.cli.keys()].forEach(i=>del('clientes',i));fim('Carteira apagada.');$('v-ajustes').dataset.ok=''},true);break;
   case'cfSalvar':{if(!inicio())return;const g={...clone(S.cfg),id:'geral',pix:$('cfPix').value.trim(),banco:$('cfBanco').value.trim(),credor:$('cfCredor').value.trim(),fonte:$('cfFonte').value.trim(),capPorDia:Math.max(1,Math.min(50,parseInt($('cfCap').value)||5)),alarmeDias:Math.max(1,parseInt($('cfAlD').value)||1),alarme:$('cfAl').checked,capital:r2(parseBRL($('cfCapital').value)),taxa:parseBRL($('cfTaxa').value),maxCli:Math.min(1,Math.max(.01,parseBRL($('cfMaxC').value)/100)),maxGrupo:Math.min(1,Math.max(.01,parseBRL($('cfMaxG').value)/100)),limiteNovo:r2(parseBRL($('cfLimN').value)),taxaNeg:parseBRL($('cfTaxaNeg').value)||50,reincidencia:Math.max(1,parseInt($('cfReinc').value)||3),zap:$('cfZap').value.trim(),portalUrl:$('cfPortal').value.trim()};put('config',g);fim('Ajustes salvos.');break}
   case'tpSalvar':{if(!inicio())return;const ms={};for(const k of Object.keys(MSG)){const v=$('tp_'+k).value.trim();if(v&&v!==MSG[k])ms[k]=v}put('config',{...clone(S.cfg),msgs:ms,id:'geral'});fim('Mensagens salvas.');break}
@@ -1491,6 +1568,7 @@ document.addEventListener('click',e=>{
   case'portalLink':copiar(linkPortal(),'Link do portal copiado. Mande para o cliente.');break;
   case'portalConvite':{const u=linkPortal();if(u)copiar(`Oi! Para pedir um empr\u00e9stimo comigo, preencha este cadastro rapidinho (leva 2 minutos): ${u}`,'Convite copiado. Cole no WhatsApp do cliente.');break}
   case'acs':mAcs(id);break;
+  case'acsLogin':mLogin(id);break;
   case'acsAtualizar':ACS.ok=false;carregaAcessos();break;
   case'acsBloq':{const b=t.dataset.b==='1';confirma(b?'Bloquear este login? Ele continua vendo o que deve, mas n\u00e3o faz pedido novo.':'Liberar este login de novo?',b?'Bloquear':'Liberar',async()=>{try{await rpcSb('bloquear_conta',{p_usuario:id,p_bloquear:b});toast(b?'Login bloqueado.':'Login liberado.')}catch(e){toast(msgSb(e))}carregaAcessos()},b);break}
   case'filtroR':S.filtro='rt-'+t.dataset.r;tabelaCli(CUR);break;
