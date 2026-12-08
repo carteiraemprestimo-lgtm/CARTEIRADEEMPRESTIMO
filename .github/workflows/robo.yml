@@ -1,0 +1,115 @@
+# =====================================================================
+# ROBO QUE MANTEM O SUPABASE ACORDADO
+# O plano gratuito do Supabase pausa o projeto quando o banco fica 7 dias
+# sem uso. Este robo roda todo dia, faz uma consulta de verdade no banco
+# (funcao manter_ativo, criada no 02) e confere a resposta.
+# Se o banco nao responder, o GitHub te avisa por e-mail (e no Telegram,
+# se voce cadastrar os dois segredos opcionais).
+#
+# ONDE COLOCAR: no repositorio do site, neste caminho:
+#   .github/workflows/manter-supabase-ativo.yml
+# (uma vez por mes ele registra uma batida em robo/ultima-batida.txt: o GitHub
+#  desliga agendamentos de repositorio publico que fica 60 dias sem alteracao)
+# SEGREDOS (Settings > Secrets and variables > Actions > New repository secret):
+#   SUPABASE_URL       ex.: https://abcdefghij.supabase.co
+#   (se criar na aba Variables em vez de Secrets, o robo tambem acha)
+#   SUPABASE_KEY       a chave publishable (sb_publishable_...) em Project Settings > API Keys
+#                      (projeto antigo: pode ser a chave anon public)
+#   TELEGRAM_TOKEN e TELEGRAM_CHAT_ID  (opcionais: aviso de falha no Telegram)
+# Sem os segredos, o robo le a URL e a chave publishable das paginas do site (index.html).
+# =====================================================================
+name: Manter Supabase ativo
+
+on:
+  schedule:
+    - cron: "23 10 * * *"   # todo dia as 07:23 de Brasilia (10:23 UTC)
+  workflow_dispatch:         # botao "Run workflow" para testar na hora
+
+permissions:
+  contents: write   # so para a batida mensal abaixo (mantem o agendamento ligado)
+
+jobs:
+  cutucar-banco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Baixar o repositorio
+        uses: actions/checkout@v4
+
+      - name: Cutucar o banco
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY || secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY || vars.SUPABASE_KEY || vars.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_ANON_KEY }}
+        run: |
+          # sem segredos? le a URL e a chave publishable das proprias paginas do site (elas ja sao publicas la)
+          for f in index.html controle/index.html portal.html; do
+            [ -f "$f" ] || continue
+            [ -z "${SUPABASE_URL:-}" ] && SUPABASE_URL=$(grep -o 'SUPABASE_URL: *"[^"]*"' "$f" | head -1 | sed 's/.*"\(.*\)"/\1/')
+            [ -z "${SUPABASE_KEY:-}" ] && SUPABASE_KEY=$(grep -o 'SUPABASE_KEY: *"[^"]*"' "$f" | head -1 | sed 's/.*"\(.*\)"/\1/')
+          done
+          # limpa espacos, aspas e o final /rest/v1 que as vezes vem junto na copia
+          SUPABASE_URL=$(printf '%s' "${SUPABASE_URL:-}" | tr -d "[:space:]\"'")
+          SUPABASE_URL="${SUPABASE_URL%%/rest/v1*}"; SUPABASE_URL="${SUPABASE_URL%/}"
+          SUPABASE_KEY=$(printf '%s' "${SUPABASE_KEY:-}" | tr -d "[:space:]\"'")
+          FALTA=""
+          [ -z "$SUPABASE_URL" ] && FALTA="SUPABASE_URL"
+          [ -z "$SUPABASE_KEY" ] && FALTA="${FALTA:+$FALTA e }SUPABASE_KEY"
+          if [ -n "$FALTA" ]; then
+            echo "::error::O robo nao achou: $FALTA. Crie em Settings (Configuracoes) > Secrets and variables > Actions > New repository secret, com o nome exato."
+            exit 1
+          fi
+          case "$SUPABASE_URL" in
+            https://*.supabase.co) ;;
+            *) echo "::warning::SUPABASE_URL deveria ser parecido com https://abcdefghij.supabase.co" ;;
+          esac
+          URL="$SUPABASE_URL/rest/v1/rpc/manter_ativo"
+          for tentativa in 1 2 3; do
+            CODIGO=$(curl -sS -m 30 -o resposta.json -w '%{http_code}' -X POST "$URL" \
+              -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY" \
+              -H "Content-Type: application/json" -d '{"p_origem":"github"}')
+            echo "Tentativa $tentativa: HTTP $CODIGO $(head -c 300 resposta.json 2>/dev/null)"
+            if [ "$CODIGO" = "200" ] && grep -q '"ok"[[:space:]]*:[[:space:]]*true' resposta.json; then
+              echo "Banco acordado."
+              { echo "### Banco acordado"; echo; cat resposta.json; echo; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              exit 0
+            fi
+            [ "$tentativa" -lt 3 ] && sleep "${ESPERA:-30}"
+          done
+          case "$CODIGO" in
+            401|403) echo "::error::Chave recusada. Copie de novo a chave publishable (Project Settings > API Keys) no segredo SUPABASE_KEY." ;;
+            404) echo "::error::Funcao manter_ativo nao encontrada. Rode o arquivo 02 no SQL Editor do Supabase." ;;
+            *) echo "::error::O Supabase nao respondeu. Abra supabase.com e veja se o projeto esta pausado (Resume project)." ;;
+          esac
+          exit 1
+
+      - name: Batida mensal no repositorio (GitHub desliga agendamento de repositorio publico parado 60 dias)
+        if: success()
+        run: |
+          ULTIMO=$(git log -1 --format=%ct 2>/dev/null || echo 0)
+          AGORA=$(date +%s)
+          DIAS=$(( (AGORA - ULTIMO) / 86400 ))
+          echo "Ultima alteracao no repositorio: ha $DIAS dias."
+          if [ "$DIAS" -ge "${DIAS_BATIDA:-25}" ]; then
+            mkdir -p robo
+            date -u +"%Y-%m-%d %H:%M UTC" > robo/ultima-batida.txt
+            git config user.name "robo-combinado"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add robo/ultima-batida.txt
+            git commit -q -m "robo: batida mensal para manter o agendamento ligado"
+            git push -q && echo "Batida registrada." || echo "::warning::Nao consegui registrar a batida. Em Settings > Actions > General > Workflow permissions, marque Read and write."
+          fi
+
+      - name: Avisar no Telegram se falhar (opcional)
+        if: failure()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "${TG_TOKEN:-}" ] && [ -n "${TG_CHAT:-}" ]; then
+            curl -sS -m 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TG_CHAT}" \
+              --data-urlencode "text=Robo da carteira: o Supabase nao respondeu hoje. Entre em supabase.com e confira se o projeto pausou." > /dev/null
+            echo "Aviso enviado no Telegram."
+          else
+            echo "Telegram nao configurado (opcional). O aviso de falha vai pelo e-mail do GitHub."
+          fi
