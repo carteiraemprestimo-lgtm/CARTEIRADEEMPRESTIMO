@@ -430,6 +430,7 @@ window.COMBINADO = {
      <div class="f"><label for="parc">Em quantas vezes</label><select id="parc"></select></div>
      <div class="f"><label for="motivo">Para que &#xe9; <small>(opcional)</small></label><input id="motivo" placeholder="Ex.: conserto do carro"></div>
     </div>
+    <div class="f"><label for="pixcli">Chave PIX para receber o dinheiro</label><input id="pixcli" autocomplete="off" maxlength="140" placeholder="CPF, celular, e-mail ou chave aleat&#xf3;ria"><small>Tem que estar no seu nome. <button type="button" id="pixCpf" style="background:none;border:0;padding:0 2px;margin:0;color:var(--ciano);font:600 13px Inter,sans-serif;text-decoration:underline;cursor:pointer">Usar meu CPF</button></small><span class="err" hidden></span></div>
     <div class="f"><span class="lb" id="negL">Seu nome est&#xe1; negativado hoje?</span><div class="rd" role="radiogroup" aria-labelledby="negL"><input type="radio" name="neg" id="neg1" value="nao"><label for="neg1">N&#xe3;o</label><input type="radio" name="neg" id="neg2" value="sim"><label for="neg2">Sim</label><input type="radio" name="neg" id="neg3" value="naosei"><label for="neg3">N&#xe3;o sei</label></div><span class="err" hidden></span></div>
     <div class="f"><label for="score">Seu score no Serasa <small>(opcional)</small></label><input id="score" inputmode="numeric" placeholder="De 0 a 1000" maxlength="4"><small>Voc&#xea; v&#xea; o seu de gra&#xe7;a no <a href="https://www.serasa.com.br/score/" target="_blank" rel="noopener">app ou site da Serasa</a>.</small><span class="err" hidden></span></div>
     <div class="acts"><button class="bt sec" type="button" data-go="2" id="pedVolta3">Voltar</button><button class="bt pri" type="button" data-go="4">Revisar</button></div>
@@ -577,7 +578,7 @@ function apiDemo() {
       { contrato_id: 'k1', numero: 1, total: 3, vencimento: addD(H, -10), valor: 600, pago: 600, pago_em: addD(H, -11) },
       { contrato_id: 'k1', numero: 2, total: 3, vencimento: addD(H, 5), valor: 600, pago: 0 },
       { contrato_id: 'k1', numero: 3, total: 3, vencimento: addD(H, 35), valor: 600, pago: 0 }] },
-    perfil: { 'cliente@exemplo.com': { cpf: '52998224725', nascimento: '1990-05-10', cidade: 'Goi\u00e2nia, Setor Bueno', trabalho: 'Vendedora', renda: 2800, dia_salario: 5 } }
+    perfil: { 'cliente@exemplo.com': { cpf: '52998224725', nascimento: '1990-05-10', cidade: 'Goi\u00e2nia, Setor Bueno', trabalho: 'Vendedora', renda: 2800, dia_salario: 5, pix: '(62) 98123-4567' } }
   });
   const base = () => { let b = LS.get(K, null); if (!b || !b.contas) { b = semente(); LS.set(K, b); } if (!b.acessos) b.acessos = {}; return b; };
   const grava = b => LS.set(K, b);
@@ -1054,7 +1055,7 @@ $('cpf').addEventListener('input', e => { e.target.value = fmtCpf(e.target.value
 $('zap').addEventListener('input', e => { e.target.value = fmtZap(e.target.value); });
 $('score').addEventListener('input', e => { e.target.value = dig(e.target.value).slice(0, 4); });
 $('chV').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('valor').value = (+b.dataset.v).toLocaleString('pt-BR'); guarda(); } });
-const CAMPOS = ['nome', 'cpf', 'nasc', 'zap', 'cidade', 'trab', 'renda', 'dia', 'indic', 'valor', 'parc', 'motivo', 'score'];
+const CAMPOS = ['nome', 'cpf', 'nasc', 'zap', 'cidade', 'trab', 'renda', 'dia', 'indic', 'valor', 'parc', 'motivo', 'score', 'pixcli'];
 const RK = () => 'combinado-rascunho-' + ((CONTA && CONTA.email) || '');
 function lerForm() { const o = {}; for (const k of CAMPOS) o[k] = $(k).value; o.neg = (document.querySelector('input[name=neg]:checked') || {}).value || ''; return o; }
 function guarda() { LS.set(RK(), lerForm()); }
@@ -1063,7 +1064,7 @@ $('fPed').addEventListener('input', guarda); $('fPed').addEventListener('change'
 function abrirPedido() {
   $('fPed').reset(); $('aut').checked = false; $('pedErro').hidden = true;
   const pf = (CONTA && CONTA.perfil) || {};
-  poeForm({ nome: pf.nome ? titulo(pf.nome) : '', cpf: pf.cpf ? fmtCpf(pf.cpf) : '', nasc: pf.nascimento || '', zap: pf.whatsapp ? fmtZap(pf.whatsapp) : '', cidade: pf.cidade || '', trab: pf.trabalho || '', renda: pf.renda ? (+pf.renda).toLocaleString('pt-BR') : '', dia: pf.dia_salario ? String(pf.dia_salario) : (PEDS && PEDS.length ? 'varia' : '') });
+  poeForm({ nome: pf.nome ? titulo(pf.nome) : '', cpf: pf.cpf ? fmtCpf(pf.cpf) : '', nasc: pf.nascimento || '', zap: pf.whatsapp ? fmtZap(pf.whatsapp) : '', cidade: pf.cidade || '', trab: pf.trabalho || '', renda: pf.renda ? (+pf.renda).toLocaleString('pt-BR') : '', dia: pf.dia_salario ? String(pf.dia_salario) : (PEDS && PEDS.length ? 'varia' : ''), pixcli: pf.pix || '' });
   poeForm(LS.get(RK(), {}));
   const trava = !!(CONTA && CONTA.verificado);
   if (trava) poeForm({ nome: pf.nome ? titulo(pf.nome) : '', cpf: pf.cpf ? fmtCpf(pf.cpf) : '', nasc: pf.nascimento ? String(pf.nascimento).slice(0, 10) : '' });
@@ -1085,6 +1086,7 @@ function pintaResumo() {
   for (const x of L) { const sp = document.createElement('span'); sp.textContent = x; t.append(sp); }
 }
 $('pedAlterar').addEventListener('click', () => { RAPIDO = false; vai(1); });
+$('pixCpf').addEventListener('click', () => { const c = dig($('cpf').value); if (c.length !== 11) { toast('Confira o CPF em Seus dados.'); return; } $('pixcli').value = fmtCpf(c); erroCampo('pixcli', ''); guarda(); });
 function valida(p, quieto) {
   let ok = true, pri = null;
   const t = (id, cond, msg) => { if (quieto) { ok = ok && !!cond; return; } const v = erroCampo(id, cond ? '' : msg); if (!v && !pri) pri = id; ok = ok && v; };
@@ -1098,6 +1100,7 @@ function valida(p, quieto) {
   if (p === 2) { t('trab', $('trab').value.trim().length >= 3, 'Conte onde trabalha ou o que faz.'); t('renda', parseBRL($('renda').value) > 0, 'Informe sua renda aproximada.'); t('dia', !!$('dia').value, 'Escolha o dia.'); }
   if (p === 3) {
     t('valor', parseBRL($('valor').value) >= 50, 'Informe o valor (m\u00ednimo R$ 50).');
+    t('pixcli', $('pixcli').value.trim().length >= 3, 'Informe a chave PIX que vai receber o dinheiro.');
     const s = $('score').value; t('score', !s || (+s >= 0 && +s <= 1000), 'O score vai de 0 a 1000.');
     const n = document.querySelector('input[name=neg]:checked'), box = document.querySelector('.rd').closest('.f').querySelector('.err');
     box.hidden = !!n; box.textContent = n ? '' : 'Responda esta pergunta.'; if (!n) ok = false;
@@ -1118,11 +1121,11 @@ function dadosPedido() {
   const n = (document.querySelector('input[name=neg]:checked') || {}).value || '';
   return { nome: titulo($('nome').value.trim()), cpf: dig($('cpf').value), nascimento: $('nasc').value, whatsapp: dig($('zap').value), cidade: $('cidade').value.trim(),
     trabalho: $('trab').value.trim(), renda: parseBRL($('renda').value), dia_salario: /^\d+$/.test($('dia').value) ? $('dia').value : '', indicado_por: $('indic').value.trim(),
-    valor: parseBRL($('valor').value), parcelas: +$('parc').value || 1, motivo: $('motivo').value.trim(), negativado: n, score: $('score').value.trim(), autorizou: true };
+    valor: parseBRL($('valor').value), parcelas: +$('parc').value || 1, motivo: $('motivo').value.trim(), negativado: n, score: $('score').value.trim(), pix: $('pixcli').value.trim(), autorizou: true };
 }
 function revisar() {
   const d = dadosPedido(), R = [['Nome', d.nome], ['CPF', fmtCpf(d.cpf)], ['Nascimento', fData(d.nascimento)], ['WhatsApp', fmtZap(d.whatsapp)], ['Cidade', d.cidade], ['Trabalho', d.trabalho],
-    ['Renda', brl(d.renda)], ['Recebe', d.dia_salario ? 'dia ' + d.dia_salario : 'varia'], ['Indica\u00e7\u00e3o', d.indicado_por || '-'], ['Pedido', brl(d.valor) + ' em ' + d.parcelas + 'x'],
+    ['Renda', brl(d.renda)], ['Recebe', d.dia_salario ? 'dia ' + d.dia_salario : 'varia'], ['Indica\u00e7\u00e3o', d.indicado_por || '-'], ['Pedido', brl(d.valor) + ' em ' + d.parcelas + 'x'], ['Chave PIX para receber', d.pix || '-'],
     ['Para que', d.motivo || '-'], ['Negativado', NEG[d.negativado] || '-'], ['Score Serasa', d.score || 'n\u00e3o informado']];
   const rev = $('rev'); rev.textContent = '';
   for (const [k, v] of R) { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; rev.append(dt, dd); }
@@ -1132,6 +1135,7 @@ function textoZap(d, cod) {
     'Trabalho: ' + d.trabalho, 'Renda mensal: ' + brl(d.renda), 'Recebe dia: ' + (d.dia_salario || 'Varia')];
   if (d.indicado_por) L.push('Indicado por: ' + d.indicado_por);
   L.push('Valor pedido: ' + brl(d.valor), 'Parcelas: ' + d.parcelas);
+  if (d.pix) L.push('Chave PIX para receber: ' + d.pix);
   if (d.motivo) L.push('Para que: ' + d.motivo);
   L.push('Negativado: ' + (NEG[d.negativado] || ''));
   if (d.score) L.push('Score Serasa: ' + d.score + ' (informado por mim)');
