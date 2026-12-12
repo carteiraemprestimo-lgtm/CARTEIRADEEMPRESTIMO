@@ -133,6 +133,17 @@ summary{cursor:pointer;color:var(--ciano);font-weight:600;font-size:15px;min-hei
 .aviso{margin-top:18px;padding:14px 16px;border-radius:16px;font-size:15px}
 .aviso.er{border:1px solid rgba(255,122,140,.45);background:rgba(255,122,140,.12)}
 .aviso.wa{border:1px solid rgba(255,200,97,.45);background:rgba(255,200,97,.1)}
+.contra{margin-top:20px;padding:20px 22px;border-color:rgba(255,200,97,.5);display:flex;flex-direction:column;gap:10px}
+.contra h2{margin:0;font-size:21px;line-height:1.25}
+.contra p{margin:0}
+.contra-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.contra-v{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.contra-v b{font-size:36px;line-height:1.1;letter-spacing:-.02em}
+.contra-v span{font-size:18px;font-weight:600}
+.contra-bt{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.contra-bt .bt{flex:1 1 150px}
+.contra-bt .bt.lk{flex:0 0 auto}
+.contra-conf{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--ln);padding-top:12px;font-weight:600}
 .carregando-area{display:flex;gap:12px;align-items:center;color:var(--mu);margin-top:24px}
 .carregando-area::before{content:"";width:22px;height:22px;border-radius:50%;border:3px solid var(--azul);border-right-color:transparent;animation:gira .8s linear infinite}
 /* pedido */
@@ -290,6 +301,15 @@ window.COMBINADO = {
   <div class="carregando-area" id="areaCarregando">Carregando sua conta&#x2026;</div>
   <div class="aviso" id="areaAviso" hidden></div>
   <div id="areaConteudo" hidden>
+   <section class="vidro contra" id="contraBox" hidden aria-live="polite">
+    <div class="contra-top"><span class="chip wa">Contraproposta</span><span class="mu" id="contraCod"></span></div>
+    <h2>Voc&#xea; recebeu uma contraproposta</h2>
+    <p id="contraTxt"></p>
+    <div class="contra-v"><b id="contraValor"></b><span id="contraParc"></span></div>
+    <p class="mu" id="contraDet"></p>
+    <div class="contra-bt" id="contraBt"><button class="bt pri" type="button" id="btContraSim">Aceitar</button><button class="bt sec" type="button" id="btContraNao">N&#xe3;o quero</button></div>
+    <div class="contra-conf" id="contraConf" hidden><p id="contraConfTxt"></p><div class="contra-bt"><button class="bt pri" type="button" id="btContraOk">Sim</button><button class="bt lk" type="button" id="btContraVolta">Voltar</button></div></div>
+   </section>
    <div class="grade">
     <article class="vidro slip" id="slip">
      <div class="slip-top"><span class="slip-rot">Pr&#xf3;xima parcela</span><span class="chip" id="slipChip"></span></div>
@@ -558,6 +578,7 @@ function apiReal() {
     minhaConta: () => rpc('minha_conta', { p_codigo: CODIGO || null }),
     minhasParcelas: () => rpc('minhas_parcelas'),
     meusPedidos: () => rpc('meus_pedidos'),
+    responderContra: (codigo, aceita) => rpc('responder_contraproposta', { p_codigo: codigo, p_aceita: !!aceita }),
     enviarPedido: dados => rpc('enviar_pedido', { p_codigo_portal: CODIGO || '', p_dados: dados }),
     pedirAcesso: dados => rpc('pedir_acesso', { p_codigo_portal: CODIGO || '', p_dados: dados }),
     enviarFoto: (id, tipo, foto) => rpc('enviar_foto_acesso', { p_solicitacao: id, p_tipo: tipo, p_foto: foto }),
@@ -614,9 +635,17 @@ function apiDemo() {
         parcelas: ab.concat(lista.filter(p => p.saldo <= .004)) };
     },
     async meusPedidos() { const b = base(); return b.pedidos[b.sessao] || []; },
+    async responderContra(cod, aceita) {
+      await ATE_PASSAR(300); const b = base(), l = b.pedidos[b.sessao] || [], p = l.find(x => x.codigo === cod);
+      if (!p || p.status !== 'contraproposta' || !p.contra) throw new Error('Este pedido n\u00e3o tem contraproposta esperando resposta.');
+      if (aceita) { p.contra = Object.assign({}, p.contra, { resposta: 'aceita', valor_original: p.valor_pedido, parcelas_original: p.parcelas }); p.valor_pedido = p.contra.valor; p.parcelas = p.contra.parcelas; p.status = 'novo'; }
+      else { p.contra = Object.assign({}, p.contra, { resposta: 'recusada' }); p.status = 'recusado'; p.decidido_em = new Date().toISOString(); }
+      grava(b); return aceita ? 'aceita' : 'recusada';
+    },
     async enviarPedido(d) {
       await ATE_PASSAR(500); const b = base(), e = b.sessao, l = b.pedidos[e] = b.pedidos[e] || [];
       if ((b.contas[e] || {}).status !== 'ativo') throw new Error('Seu acesso ao portal ainda n\u00e3o foi liberado. Mande a selfie com o documento e aguarde a aprova\u00e7\u00e3o.');
+      if (l.some(p => p.status === 'contraproposta')) throw new Error('Voc\u00ea tem uma contraproposta esperando sua resposta. Aceite ou recuse antes de fazer outro pedido.');
       if (l.some(p => p.status === 'novo')) throw new Error('Voc\u00ea j\u00e1 tem um pedido em an\u00e1lise. Aguarde a resposta antes de fazer outro.');
       const cod = 'PED-' + Math.random().toString(36).slice(2, 6).toUpperCase();
       l.unshift({ codigo: cod, recebido_em: new Date().toISOString(), valor_pedido: +d.valor, parcelas: +d.parcelas, status: 'novo', valor_aprovado: null, decidido_em: null });
@@ -787,17 +816,44 @@ async function abrirArea(quieto) {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && CONTA && CONTA.tipo === 'cliente' && !$('telaArea').hidden && Date.now() - areaEm > 15000) abrirArea(true);
 });
+/* contraproposta de quem empresta: o cliente aceita ou recusa aqui (confirma antes) */
+function pintaContra(p) {
+  const cb = $('contraBox'); cb.hidden = !p; if (!p) return;
+  const k = p.contra, conf = $('contraConf'), bts = $('contraBt');
+  $('contraCod').textContent = 'Pedido ' + p.codigo;
+  $('contraTxt').textContent = 'Seu pedido de ' + brl(p.valor_pedido) + ' em ' + p.parcelas + 'x n\u00e3o deu para liberar desse jeito, mas d\u00e1 para fazer assim:';
+  $('contraValor').textContent = brl(k.valor);
+  $('contraParc').textContent = 'em ' + k.parcelas + 'x de ' + brl(k.parcela);
+  $('contraDet').textContent = 'Total de ' + brl(k.total) + (k.vencimento ? ' \u00b7 1\u00ba vencimento em ' + fData(k.vencimento) : '') + '.';
+  conf.hidden = true; bts.hidden = false;
+  const pede = aceita => {
+    bts.hidden = true; conf.hidden = false;
+    $('contraConfTxt').textContent = aceita ? 'Aceitar ' + brl(k.valor) + ' em ' + k.parcelas + 'x de ' + brl(k.parcela) + '?' : 'Recusar a contraproposta? Este pedido fica encerrado e voc\u00ea pode fazer outro depois.';
+    const ok = $('btContraOk'); ok.textContent = aceita ? 'Sim, aceitar' : 'Sim, recusar'; ok.className = 'bt ' + (aceita ? 'pri' : 'sec'); ok.focus();
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try { await API.responderContra(p.codigo, aceita); toast(aceita ? 'Pronto! Voc\u00ea aceitou. Agora \u00e9 s\u00f3 aguardar a libera\u00e7\u00e3o.' : 'Tudo bem, a contraproposta foi recusada.'); await abrirArea(true); }
+      catch (err) { toast(err.message); }
+      finally { ok.disabled = false; }
+    };
+  };
+  $('btContraSim').onclick = () => pede(true);
+  $('btContraNao').onclick = () => pede(false);
+  $('btContraVolta').onclick = () => { conf.hidden = true; bts.hidden = false; };
+}
 function pintaArea() {
   const nome = primeiro(CONTA.nome || (CONTA.perfil && CONTA.perfil.nome) || '');
   $('ola').textContent = nome ? 'Ol\u00e1, ' + nome + '!' : 'Ol\u00e1!';
-  const pend = PEDS.find(p => p.status === 'novo'), bloq = CONTA.status === 'bloqueado';
-  $('olaSub').textContent = PARC.qtd_abertas ? 'Aqui voc\u00ea acompanha suas parcelas e seus pedidos.' : (pend ? 'Seu pedido est\u00e1 em an\u00e1lise. A resposta aparece aqui.' : 'Aqui voc\u00ea faz pedidos e acompanha suas parcelas.');
+  const pend = PEDS.find(p => p.status === 'novo'), cprop = PEDS.find(p => p.status === 'contraproposta' && p.contra), bloq = CONTA.status === 'bloqueado';
+  $('olaSub').textContent = cprop ? 'Voc\u00ea recebeu uma contraproposta. Veja logo abaixo e responda.' : PARC.qtd_abertas ? 'Aqui voc\u00ea acompanha suas parcelas e seus pedidos.' : (pend ? 'Seu pedido est\u00e1 em an\u00e1lise. A resposta aparece aqui.' : 'Aqui voc\u00ea faz pedidos e acompanha suas parcelas.');
   const av = $('areaAviso');
   if (bloq) { av.hidden = false; av.className = 'aviso er'; av.textContent = 'Sua conta est\u00e1 bloqueada para novos pedidos. Para resolver, fale com quem te enviou o portal.'; }
-  else if (pend) { av.hidden = false; av.className = 'aviso wa'; av.textContent = 'Seu pedido ' + pend.codigo + ' (' + brl(pend.valor_pedido) + ' em ' + pend.parcelas + 'x) est\u00e1 em an\u00e1lise. A resposta aparece aqui e no seu WhatsApp.'; }
+  else if (cprop) av.hidden = true;
+  else if (pend) { av.hidden = false; av.className = 'aviso wa'; av.textContent = pend.contra && pend.contra.resposta === 'aceita' ? 'Voc\u00ea aceitou a contraproposta: ' + brl(pend.valor_pedido) + ' em ' + pend.parcelas + 'x. Agora \u00e9 s\u00f3 aguardar a libera\u00e7\u00e3o. A resposta aparece aqui e no seu WhatsApp.' : 'Seu pedido ' + pend.codigo + ' (' + brl(pend.valor_pedido) + ' em ' + pend.parcelas + 'x) est\u00e1 em an\u00e1lise. A resposta aparece aqui e no seu WhatsApp.'; }
   else av.hidden = true;
-  $('btPedir').hidden = false; $('btPedir').disabled = !!(pend || bloq);
-  for (const b of document.querySelectorAll('[data-pedir]')) b.disabled = !!(pend || bloq);
+  $('btPedir').hidden = false; $('btPedir').disabled = !!(pend || cprop || bloq);
+  for (const b of document.querySelectorAll('[data-pedir]')) b.disabled = !!(pend || cprop || bloq);
+  pintaContra(cprop);
   /* proxima parcela */
   const px = PARC.proxima;
   $('slip').hidden = !px; $('slipVazio').hidden = !!px;
@@ -852,9 +908,11 @@ function pintaArea() {
   for (const p of pg) { const [t, c] = SIT.paga(p); up.append(item('Parcela ' + p.numero + ' de ' + p.total, 'Venceu ' + fData(p.vencimento), brl(p.valor), chip(t, c))); }
   const ulp = $('lPedidos'); ulp.textContent = '';
   for (const p of PEDS) {
-    const st = p.status === 'aprovado' ? ['Aprovado', 'ok'] : p.status === 'recusado' ? ['N\u00e3o aprovado', 'ne'] : ['Em an\u00e1lise', ''];
+    const k = p.contra || null;
+    const st = p.status === 'aprovado' ? ['Aprovado', 'ok'] : p.status === 'recusado' ? ['N\u00e3o aprovado', 'ne'] : p.status === 'contraproposta' ? ['Contraproposta', 'wa'] : ['Em an\u00e1lise', ''];
     const tit = brl(p.valor_pedido) + ' em ' + p.parcelas + 'x';
-    const det = p.codigo + ', enviado em ' + fData(String(p.recebido_em).slice(0, 10)) + (p.status === 'aprovado' && p.valor_aprovado && Math.abs(p.valor_aprovado - p.valor_pedido) > .004 ? '. Aprovado: ' + brl(p.valor_aprovado) : '');
+    const det = p.codigo + ', enviado em ' + fData(String(p.recebido_em).slice(0, 10)) + (p.status === 'aprovado' && p.valor_aprovado && Math.abs(p.valor_aprovado - p.valor_pedido) > .004 ? '. Aprovado: ' + brl(p.valor_aprovado) : '')
+      + (k && p.status === 'contraproposta' ? '. Contraproposta: ' + brl(k.valor) + ' em ' + k.parcelas + 'x de ' + brl(k.parcela) : k && k.resposta === 'aceita' ? '. Voc\u00ea aceitou a contraproposta' : k && k.resposta === 'recusada' ? '. Voc\u00ea recusou a contraproposta' : '');
     ulp.append(item(tit, det, '', chip(st[0], st[1])));
   }
   if (!PEDS.length) nada(ulp, 'Nenhum pedido ainda.');
