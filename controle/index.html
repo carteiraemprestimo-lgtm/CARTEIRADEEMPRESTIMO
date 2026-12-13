@@ -477,7 +477,7 @@ function erroGravar(e){const c=e&&e.code;
 const CFGSB=window.COMBINADO||{};
 const SB_URL=String(CFGSB.SUPABASE_URL||'').trim().replace(/\/rest\/v1.*$/,'').replace(/\/+$/,''),SB_KEY=String(CFGSB.SUPABASE_KEY||'').trim().replace(/^["']|["']$/g,'');
 const USA_SB=!!(SB_URL&&SB_KEY),RECUP=/type=recovery/.test(location.hash);
-let SB=null,filaSb=Promise.resolve(),pendSb=0,ultCarga=0;
+let SB=null,filaSb=Promise.resolve(),pendSb=0,ultCarga=0;const VIG={ped:null,acs:null,em:0,vai:false,esc:0};
 function carregaSb(){return new Promise((ok,falha)=>{if(window.supabase&&window.supabase.createClient)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';s.onload=()=>ok();s.onerror=()=>falha(new Error('sem biblioteca'));document.head.appendChild(s)})}
 function msgSb(e){const m=String((e&&(e.message||e.msg))||e||'');
  if(/invalid login credentials|invalid_credentials/i.test(m))return'E-mail ou senha incorretos.';
@@ -487,7 +487,7 @@ function msgSb(e){const m=String((e&&(e.message||e.msg))||e||'');
  if(/failed to fetch|networkerror|load failed|network request/i.test(m))return'Sem conex\u00e3o com o banco. Confira a internet e tente de novo.';
  return m||'Algo deu errado. Tente de novo.'}
 const redeCaiu=e=>/failed to fetch|networkerror|load failed|network request/i.test(String((e&&e.message)||e));
-function sbFila(fn){pendSb++;agendar();const p=filaSb.then(()=>fn().catch(async e=>{if(redeCaiu(e)){await new Promise(r=>setTimeout(r,1500));return fn()}throw e}));filaSb=p.catch(()=>{});p.catch(erroSb).finally(()=>{pendSb--;agendar()});return p}
+function sbFila(fn){pendSb++;VIG.esc++;agendar();const p=filaSb.then(()=>fn().catch(async e=>{if(redeCaiu(e)){await new Promise(r=>setTimeout(r,1500));return fn()}throw e}));filaSb=p.catch(()=>{});p.catch(erroSb).finally(()=>{pendSb--;agendar()});return p}
 const rpcSb=async(fn,args)=>{const{data,error}=await SB.rpc(fn,args||{});if(error)throw error;return data};
 const gravarSb=(col,id,o)=>sbFila(()=>rpcSb('salvar_obj',{p_col:col,p_obj:{...o,id}}));
 const apagarSb=(col,id)=>sbFila(()=>rpcSb('apagar_obj',{p_col:col,p_id:String(id)}));
@@ -502,15 +502,33 @@ function lgMsg(t,tipo){const el=$('lgMsg');el.hidden=!t;el.textContent=t||'';el.
 function mostraLogin(modo,msg){$('login').hidden=false;lgModo(modo||'entrar');lgMsg(msg||'',msg?'e':'')}
 async function entrarCarteira(){lgMsg('');let j;
  try{j=await rpcSb('exportar_painel')}catch(e){const m=msgSb(e);try{await SB.auth.signOut()}catch(x){}mostraLogin('entrar',/sess.o terminou|jwt/i.test(m)?'':m);return}
- $('login').hidden=true;carregar(j);S.email=j.email||'';S.ro=j.acesso==='ver';S.pronto=true;ultCarga=Date.now();
+ $('login').hidden=true;VIG.ped=null;VIG.acs=null;carregar(j);S.email=j.email||'';S.ro=j.acesso==='ver';S.pronto=true;ultCarga=Date.now();
  aviso(S.ro?'Voc\u00ea tem acesso s\u00f3 para ver esta carteira.':'',S.ro?'w':'');agendar();carregaAcessos()}
+/* vigia: a cada 10 s (aba aberta; 1 vez por minuto com a aba escondida) pergunta ao banco se chegou pedido ou pedido de acesso.
+   Volta so uma assinatura curta; a lista de pedidos vem apenas quando mudou. Assim o pedido aparece sozinho, sem atualizar a pagina. */
+function avisaPed(velho){const av=[];
+ for(const x of S.ped.values()){const v=velho.get(x.id),d=x.d||{},kc=x.contra||{},nome=chamar({nome:d.nome})||'Cliente';
+  if(!v){if(x.status==='novo')av.push('Chegou um pedido novo de '+nome+' ('+brl(+d.valor||0)+').')}
+  else if(v.status==='contraproposta'&&x.status==='novo'&&kc.resposta==='aceita')av.push(nome+' aceitou a contraproposta de '+brl(+kc.valor||0)+'.');
+  else if(v.status==='contraproposta'&&x.status==='recusado'&&kc.resposta==='recusada')av.push(nome+' n\u00e3o quis a contraproposta.')}
+ if(av.length)toast(av.length===1?av[0]:av.length+' novidades nos pedidos. Veja em Pedidos.')}
+async function vigiar(forca){
+ if(!SB||VIG.vai||!S.pronto||!$('login').hidden)return;
+ if(!forca&&document.hidden&&Date.now()-VIG.em<55000)return;
+ VIG.vai=true;VIG.em=Date.now();const esc0=VIG.esc;
+ try{const r=await rpcSb('painel_novidades',{p_assinatura:VIG.ped});if(!r||!$('login').hidden)return;
+  if(Array.isArray(r.lista)){if(!pendSb&&!TX&&VIG.esc===esc0){const velho=new Map(S.ped);S.ped.clear();for(const x of r.lista)if(x&&x.id)S.ped.set(x.id,x);VIG.ped=r.pedidos;avisaPed(velho);agendar()}}
+  else VIG.ped=r.pedidos;
+  if(r.acessos!==VIG.acs){const ja=VIG.acs!==null;VIG.acs=r.acessos;if(ja)carregaAcessos()}}
+ catch(e){}finally{VIG.vai=false}}
 async function recarregarSb(){const livre=()=>SB&&!pendSb&&!TX&&$('dlg').hidden&&$('rod').hidden&&$('login').hidden;if(!livre())return;
- try{const j=await rpcSb('exportar_painel');if(!livre())return;carregar(j);S.ro=j.acesso==='ver';ultCarga=Date.now();agendar();carregaAcessos()}catch(e){}}
+ const esc0=VIG.esc;try{const j=await rpcSb('exportar_painel');if(!livre()||VIG.esc!==esc0)return;const velho=new Map(S.ped);carregar(j);avisaPed(velho);S.ro=j.acesso==='ver';ultCarga=Date.now();agendar();carregaAcessos()}catch(e){}}
 async function iniciarSb(){Store.modo='sb';MODO_SB=true;document.querySelector('.nav a[data-v=acessos]').hidden=false;agendar();
  try{await carregaSb();SB=window.supabase.createClient(SB_URL,SB_KEY,{auth:{storageKey:'combinado-painel',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}})}
  catch(e){aviso('N\u00e3o consegui carregar o login do banco. Confira a internet e recarregue a p\u00e1gina.','e');S.pronto=true;agendar();return}
- SB.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>mostraLogin('nova'),0);else if(ev==='SIGNED_OUT')setTimeout(()=>{S.cli.clear();S.ctr.clear();S.ev.clear();S.ped.clear();S.email='';ACS.pedidos=[];ACS.contas=[];ACS.ok=false;ACS.vistos=null;ACS.fotos.clear();agendar();mostraLogin()},0)});
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-ultCarga>60000)recarregarSb()});
+ SB.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>mostraLogin('nova'),0);else if(ev==='SIGNED_OUT')setTimeout(()=>{S.cli.clear();S.ctr.clear();S.ev.clear();S.ped.clear();VIG.ped=null;VIG.acs=null;S.email='';ACS.pedidos=[];ACS.contas=[];ACS.ok=false;ACS.vistos=null;ACS.fotos.clear();agendar();mostraLogin()},0)});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){vigiar(true);if(Date.now()-ultCarga>60000)recarregarSb()}});
+ setInterval(()=>vigiar(),10000);
  setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-ultCarga>120000)recarregarSb()},30000);
  let s=null;try{const{data}=await SB.auth.getSession();s=data.session}catch(e){}
  if(RECUP)return mostraLogin('nova');
